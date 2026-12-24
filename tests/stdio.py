@@ -92,6 +92,10 @@ def main():
                            'print total',
                            [(12, 5, 10), (13, 2, 13), (14, 5, 20), (15, 3, 12),
                             (16, 6, 4), (17, 7, 9), (18, 8, 7)]),
+        *document_requests("textDocument/definition", "untitled:right-edge",
+                           "price: 100\nprint price", [(19, 1, 11)]),
+        *document_requests("textDocument/hover", "untitled:local-hover",
+                           "price: 100\nprint price\nunknown", [(20, 1, 8), (21, 2, 2)]),
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -134,6 +138,11 @@ def main():
             },
         }, replies[request]
     assert all(replies[request] is None for request in (16, 17, 18))
+    assert replies[19] == {
+        "uri": "untitled:right-edge",
+        "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 5}},
+    }
+    assert replies[20] is None and replies[21] is None
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

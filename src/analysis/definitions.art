@@ -88,7 +88,7 @@ sourceDefinition: function [source cursor][
                 ]
             ]
         ]
-        if and? (cursor =< last span) isDefinitionName text [
+        if and? (cursor =< (1 + last span)) isDefinitionName text [
             loop reverse scopes 'candidate [
                 if in? text keys candidate\bindings [
                     return get candidate\bindings text

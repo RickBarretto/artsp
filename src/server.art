@@ -109,16 +109,17 @@ dispatch: function [message][
             ]
         ]
         "textDocument/hover" -> do [
-            source: get documents params\textDocument\uri
-            if string? source [
+            uri: params\textDocument\uri
+            if in? uri keys documents [
+                source: get documents uri
                 line: documentLine source params\position
-                if string? line [
-                    column: cursorColumn line params\position
-                    left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
-                    right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
-                    word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
+                column: cursorColumn line params\position
+                left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
+                right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
+                word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
+                if in? word keys catalog [
                     metadata: get catalog word
-                    if dictionary? metadata [
+                    if in? "description" keys metadata [
                         description: get metadata "description"
                         if string? description [
                             result: #[contents: #[kind: "plaintext" value: description]]
