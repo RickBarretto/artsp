@@ -6,6 +6,8 @@ import ./{analysis/signatures.art}!
 import ./{analysis/diagnostics.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
+import ./{workspace/local-files.art}!
+import ./{workspace/imports.art}!
 import ./{providers/code-actions.art}!
 import ./{providers/completion.art}!
 import ./{providers/document-symbols.art}!
@@ -13,6 +15,7 @@ import ./{providers/document-symbols.art}!
 catalog: buildBuiltinIndex builtinNames
 documents: #[]
 versions: #[]
+workspace: #[roots: []]
 stopped: false
 
 
@@ -57,6 +60,7 @@ dispatch: function [message][
     errorMessage: "Method not found"
     case method [
         "initialize" -> do [
+            set workspace "roots" workspaceRoots params
             result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true documentSymbolProvider: true referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "shutdown" -> do [stopped: true]
@@ -115,6 +119,13 @@ dispatch: function [message][
                         start: documentPosition source declaration\start
                         end: documentPosition source (declaration\start + declaration\length)
                         result: #[uri: uri range: #[start: start end: end]]
+                    ]
+                    if and? null? result not? empty? workspace\roots [
+                        model: sourceIndex source
+                        target: occurrenceAt model\unresolved cursor
+                        if dictionary? target [
+                            result: importedDefinition source uri cursor target\name workspace\roots documents
+                        ]
                     ]
                 ]
             ]

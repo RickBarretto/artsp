@@ -24,13 +24,14 @@ functionShape: function [tokens ends operatorIndex][
 ]
 
 sourceIndex: function [source][
-    if (size source) > 65536 [return #[occurrences: [] functions: #[] declarations: []]]
+    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: []]]
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
     ends: blockEnds tokens
     count: size tokens
     top: #[bindings: #[] limit: count owner: null]
     scopes: @[top]
     occurrences: []
+    unresolved: []
     functions: #[]
     declarations: []
     executable: #[]
@@ -122,13 +123,16 @@ sourceIndex: function [source][
                     break
                 ]
             ]
-            if and? not? resolved key? flowArguments text [
-                markFlowBlocks tokens ends executable (index + 1) get flowArguments text
+            if not? resolved [
+                append 'unresolved #[name: text start: first span]
+                if key? flowArguments text [
+                    markFlowBlocks tokens ends executable (index + 1) get flowArguments text
+                ]
             ]
         ]
         inc 'index
     ]
-    #[occurrences: occurrences functions: functions declarations: declarations]
+    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations]
 ]
 
 sourceOccurrences: function [source][

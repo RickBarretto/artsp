@@ -22,10 +22,9 @@ See the [changelog](CHANGELOG.md) for preview behavior and limits.
 
 ## Next milestone
 
-Start with Go to Definition across two local Arturo files.
-
-- [ ] Resolve literal local imports within authorized roots. Use open buffers
-  ahead of disk contents, handle cycles, and check canonical paths.
+- [x] Go to Definition across direct, literal local imports in the same
+  workspace root. Open buffers take precedence over disk contents.
+- [ ] Follow transitive local imports with cycle detection.
 - [ ] Index installed packages and exports from source, including package
   descriptors read as data. Report missing imports without downloading them.
 - [ ] Extend completion, hover, navigation, and workspace symbols to indexed

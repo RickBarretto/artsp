@@ -13,6 +13,7 @@ Run these commands from the ArtSP checkout.
 python3 tests/stdio.py
 python3 tests/recovery.py
 python3 tests/review.py
+python3 tests/local_imports.py
 ~~~~
 
 The stdio test covers initialization, incremental UTF-16 edits, completion,
@@ -22,6 +23,31 @@ messages, malformed JSON, incomplete source, and source-only parsing. It also
 opens a temporary workspace entrypoint and checks that its import does not write
 its marker file. The review regressions cover Arturo string forms, executable
 blocks, type and method symbols, hover, completion, and signature help.
+
+Test local import navigation
+----------------------------
+
+Open a folder as the workspace and add these two files.
+
+~~~~ arturo
+; helpers.art
+double: function [value][value * 2]
+~~~~
+
+~~~~ arturo
+; main.art
+import ./{helpers.art}!
+print double 5
+~~~~
+
+Press <kbd>F12</kbd> on `double` in `main.art` to jump to `helpers.art`.
+You can also write `import relative "helpers.art"!`. Edit the declaration
+in an open `helpers.art` buffer and try again before saving.
+
+This check uses the ArtSP development launcher. The released v0.1.0 package
+only navigates within a document. The local import tests cover open buffers,
+ambiguous declarations, and paths that leave the workspace. ArtSP reads
+direct imports from the same workspace root and leaves the import unevaluated.
 
 VS Code smoke test
 ------------------

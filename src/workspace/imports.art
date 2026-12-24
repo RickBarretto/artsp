@@ -1,0 +1,86 @@
+literalLocalImports: function [source cursor][
+    imports: []
+    if (size source) > 65536 [return imports]
+    tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
+    ends: blockEnds tokens
+    count: size tokens
+    skipThrough: neg 1
+    index: neg 1
+    loop tokens 'entry [
+        inc 'index
+        text: first entry
+        if (first last entry) >= cursor [break]
+        if index =< skipThrough [continue]
+        if or? blockStart? text text = "(" [
+            skipThrough: nextBlockEnd ends index count
+            continue
+        ]
+        if text <> "import" [continue]
+        if (index + 1) >= count [continue]
+        argument: first get tokens (index + 1)
+        path: null
+        if and? argument = "relative" (index + 2) < count [
+            quoted: first get tokens (index + 2)
+            if and? prefix? quoted {"} suffix? quoted {"} [
+                if (size quoted) > 2 [path: slice quoted 1 ((size quoted) - 2)]
+            ]
+        ]
+        if and? argument = "." (index + 3) < count [
+            dot: get tokens (index + 1)
+            slash: get tokens (index + 2)
+            quoted: get tokens (index + 3)
+            if and? "/" = first slash (first last slash) = (1 + last last dot) [
+                if (first last quoted) = (1 + last last slash) [
+                    literal: first quoted
+                    if and? prefix? literal "{" suffix? literal "}" [
+                        if (size literal) > 2 [path: slice literal 1 ((size literal) - 2)]
+                    ]
+                ]
+            ]
+        ]
+        if not? null? path [
+            if and? empty? match path {/[\\:\r\n]/} not? prefix? path "/" [
+                if not? in? (to :char 0) path [
+                    if not? in? path imports [append 'imports path]
+                    if (size imports) >= 32 [break]
+                ]
+            ]
+        ]
+    ]
+    imports
+]
+
+importedDefinition: function [source sourceUri cursor name roots documents][
+    sourcePath: localFilePath sourceUri
+    if null? sourcePath [return null]
+    directory: first match sourcePath {/^.*\//}
+    matches: []
+    seen: #[]
+    loop (literalLocalImports source cursor) 'relativePath [
+        basename: last split.by: "/" relativePath
+        if empty? basename [continue]
+        if not? suffix? basename ".art" [
+            if in? '.' basename [continue]
+            relativePath: append relativePath ".art"
+        ]
+        targetPath: normalize append directory relativePath
+        if or? targetPath = sourcePath key? seen targetPath [continue]
+        set seen targetPath true
+        allowed: false
+        loop roots 'root [
+            if and? containsPath root sourcePath containsPath root targetPath [allowed: true break]
+        ]
+        if not? allowed [continue]
+        targetUri: localFileUri targetPath
+        target: switch key? documents targetUri [get documents targetUri][readLocalSource targetPath]
+        if not? string? target [continue]
+        model: sourceIndex target
+        loop model\declarations 'declaration [
+            if and? null? declaration\parent declaration\name = name [
+                append 'matches #[uri: targetUri range: occurrenceRange target declaration]
+                if (size matches) > 1 [return null]
+            ]
+        ]
+    ]
+    switch empty? matches [null][first matches]
+]
