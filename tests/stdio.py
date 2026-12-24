@@ -19,9 +19,23 @@ def decode(data):
         data = data[length:]
 
 
+def edit(line, start, end_line, end, text):
+    return {"range": {
+        "start": {"line": line, "character": start},
+        "end": {"line": end_line, "character": end},
+    }, "text": text}
+
+
+def change(uri, version, *edits):
+    return {"method": "textDocument/didChange", "params": {
+        "textDocument": {"uri": uri, "version": version},
+        "contentChanges": edits,
+    }}
+
+
 def main():
     launcher = Path(__file__).resolve().parents[1] / "bin" / "artsp"
-    document = {"uri": "untitled:smoke", "version": 1, "text": 'price: 100\n\nappend "🌍" "!"\nfunction.'}
+    document = {"uri": "untitled:smoke", "version": 1, "text": 'price: 100\r\n\r\nappend "🌍" "!"\r\nfunction.'}
     messages = [
         {"id": 1, "method": "initialize", "params": {}},
         {"method": "textDocument/didOpen", "params": {"textDocument": document}},
@@ -32,6 +46,18 @@ def main():
             "textDocument": {"uri": document["uri"]}, "position": {"line": 3, "character": 9},
         }},
         {"id": 5, "method": "textDocument/completion", "params": {
+            "textDocument": {"uri": document["uri"]}, "position": {"line": 1, "character": 0},
+        }},
+        change(document["uri"], 2, edit(2, 9, 2, 9, "invalid surrogate split")),
+        change(document["uri"], 2,
+               edit(2, 11, 3, 0, "\r\ncost: 1\r\n"),
+               edit(3, 0, 3, 4, "total")),
+        change(document["uri"], 1, {"text": "stale: 1"}),
+        change(document["uri"], 3,
+               edit(0, 0, 0, 5, "discarded"),
+               edit(99, 0, 99, 0, "invalid")),
+        change(document["uri"], 3, edit(0, 0, 0, 5, "amount")),
+        {"id": 6, "method": "textDocument/completion", "params": {
             "textDocument": {"uri": document["uri"]}, "position": {"line": 1, "character": 0},
         }},
         {"id": 4, "method": "shutdown"},
@@ -53,6 +79,10 @@ def main():
     assert "append" in replies[2]["contents"]["value"].lower()
     assert {item["label"] for item in replies[3]} == {"import", "export", "memoize", "inline"}
     assert "price" in {item["label"] for item in replies[5]}
+    assert replies[1]["capabilities"]["textDocumentSync"]["change"] == 2
+    updated = {item["label"] for item in replies[6]}
+    assert {"total", "amount"} <= updated
+    assert not {"stale", "price", "discarded", "cost"} & updated
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

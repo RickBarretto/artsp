@@ -1,0 +1,47 @@
+; Convert an LSP UTF-16 position into an Arturo string index.
+positionIndex: function [source position][
+    targetLine: position\line
+    targetColumn: position\character
+    if or? targetLine < 0 targetColumn < 0 [return null]
+    row: 0
+    units: 0
+    offset: 0
+    afterCr: false
+    loop source 'letter [
+        codepoint: to :integer letter
+        if not? and? afterCr codepoint = 10 [
+            if row = targetLine [
+                if units = targetColumn [return offset]
+                if units > targetColumn [return null]
+                if or? codepoint = 10 codepoint = 13 [return offset]
+            ]
+            switch or? codepoint = 10 codepoint = 13 [
+                inc 'row
+                units: 0
+            ][
+                units: units + switch codepoint > 65535 [2][1]
+            ]
+        ]
+        afterCr: codepoint = 13
+        inc 'offset
+    ]
+    switch and? row = targetLine units =< targetColumn [offset][null]
+]
+
+applyChanges: function [source changes][
+    updated: source
+    loop changes 'change [
+        switch in? "range" keys change [
+            range: change\range
+            start: positionIndex updated range\start
+            end: positionIndex updated range\end
+            if or? null? start null? end [return null]
+            if end < start [return null]
+            suffix: switch end < size updated [slice updated end ((size updated) - 1)][""]
+            updated: join @[take updated start change\text suffix]
+        ][
+            updated: change\text
+        ]
+    ]
+    updated
+]

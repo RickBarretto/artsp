@@ -1,6 +1,7 @@
 builtinNames: keys symbols
 import ./{analysis/source.art}!
 import ./{protocol/transport.art}!
+import ./{workspace/documents.art}!
 
 catalog: buildBuiltinIndex builtinNames
 documents: #[]
@@ -35,7 +36,7 @@ dispatch: function [message][
     errorCode: null
     case method [
         "initialize" -> do [
-            result: #[capabilities: #[textDocumentSync: 1 completionProvider: #[triggerCharacters: ["."]] hoverProvider: true]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true]]
         ]
         "shutdown" -> do [stopped: true]
         "exit" -> do [exit switch stopped [0][1]]
@@ -49,8 +50,11 @@ dispatch: function [message][
             if in? doc\uri keys versions [
                 previous: get versions doc\uri
                 if doc\version > previous [
-                    set documents doc\uri (last params\contentChanges)\text
-                    set versions doc\uri doc\version
+                    updated: applyChanges (get documents doc\uri) params\contentChanges
+                    if string? updated [
+                        set documents doc\uri updated
+                        set versions doc\uri doc\version
+                    ]
                 ]
             ]
         ]
