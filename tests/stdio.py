@@ -21,15 +21,18 @@ def decode(data):
 
 def main():
     launcher = Path(__file__).resolve().parents[1] / "bin" / "artsp"
-    document = {"uri": "untitled:smoke", "version": 1, "text": 'append "🌍" "!"\nfunction.'}
+    document = {"uri": "untitled:smoke", "version": 1, "text": 'price: 100\n\nappend "🌍" "!"\nfunction.'}
     messages = [
         {"id": 1, "method": "initialize", "params": {}},
         {"method": "textDocument/didOpen", "params": {"textDocument": document}},
         {"id": 2, "method": "textDocument/hover", "params": {
-            "textDocument": {"uri": document["uri"]}, "position": {"line": 0, "character": 2},
+            "textDocument": {"uri": document["uri"]}, "position": {"line": 2, "character": 2},
         }},
         {"id": 3, "method": "textDocument/completion", "params": {
-            "textDocument": {"uri": document["uri"]}, "position": {"line": 1, "character": 9},
+            "textDocument": {"uri": document["uri"]}, "position": {"line": 3, "character": 9},
+        }},
+        {"id": 5, "method": "textDocument/completion", "params": {
+            "textDocument": {"uri": document["uri"]}, "position": {"line": 1, "character": 0},
         }},
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
@@ -42,10 +45,14 @@ def main():
         timeout=10,
     )
     assert not completed.stderr, completed.stderr.decode()
-    replies = {message["id"]: message["result"] for message in decode(completed.stdout)}
+    replies = {}
+    for message in decode(completed.stdout):
+        assert "error" not in message, message
+        replies[message["id"]] = message["result"]
     assert replies[1]["capabilities"]["hoverProvider"]
     assert "append" in replies[2]["contents"]["value"].lower()
     assert {item["label"] for item in replies[3]} == {"import", "export", "memoize", "inline"}
+    assert "price" in {item["label"] for item in replies[5]}
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

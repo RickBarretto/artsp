@@ -11,9 +11,9 @@ buildBuiltinIndex: function [names][
 analyze: function [source guard][
     native: null
     ; The fixed prefix cannot be a URL or a Linux path component.
-    if (size source) <= 65536 [
+    if (size source) =< 65536 [
         openings: match source {/[\[({]/}
-        if (size openings) <= 128 [
+        if (size openings) =< 128 [
             discard try [native: parse join @["[;" guard "\n" source "\n]"]]
         ]
     ]
@@ -22,7 +22,7 @@ analyze: function [source guard][
     loop split.lines source 'line [
         labels: match line {/^[ \t]*[A-Za-z_][A-Za-z0-9_?!-]*:/}
         if not? empty? labels [
-            title: trim first labels
+            title: strip first labels
             name: take title ((size title) - 1)
             column: (size first labels) - size title
             set declarations name #[line: row column: column length: size name]
