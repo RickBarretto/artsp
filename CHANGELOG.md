@@ -1,17 +1,65 @@
 Changelog
 =========
 
-## Unreleased
+## v0.1.1 — December 24, 2026
 
-- ArtSP treats `«` strings and nested curly strings as text. Brackets inside
-  them no longer produce delimiter errors or hide later declarations.
-- Go to Definition and Rename Symbol resolve references inside common
-  executable blocks such as `loop` and `if`.
-- Outline shows object types, methods, and named functions with attributes.
-- Hover shows signatures for local functions. Completion filters by the
-  typed prefix, includes symbol kinds and built-in docs, and offers attributes
-  after `function [x].`. Dictionary and type literals each count as one
-  argument in signature help.
+This patch fixes false delimiter errors in strings, brings navigation into
+common executable blocks, and makes editor suggestions easier to use.
+
+[Try the fixes](#try-the-fixes-in-v011) · [Use v0.1.1 in VS Code](#use-v011-in-vs-code)
+
+### Read and navigate more Arturo code
+
+- Brackets inside `«` strings and nested curly strings stay out of diagnostics.
+  Later declarations still appear in Outline.
+- Go to Definition and Rename Symbol follow names inside common executable
+  blocks such as `loop` and `if`, including variables assigned inside a loop.
+- Outline distinguishes object types, methods, and functions with attributes
+  such as `.memoize`.
+
+### Get better help while typing
+
+- Hover over a local function to see its parameters and native type annotations.
+- Completion narrows as you type and shows symbol kinds, built-in types, and
+  descriptions. Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> after `function [x].` to
+  see its attributes.
+- Dictionary and type literals each count as one argument. After
+  `set #[a: 1]` followed by a space, signature help highlights `index`.
+
+### Try the fixes in v0.1.1
+
+Open this example in VS Code. The brackets inside the strings should stay
+out of **Problems**, and `html` should appear in **Outline**.
+
+~~~~ arturo
+note: « remember: [draft
+html: {<b>{bold}</b> [link}
+
+total: 0
+loop 1..3 'i [
+    total: total + i
+]
+print total
+~~~~
+
+Press <kbd>F12</kbd> on `total` inside the loop to jump to `total: 0`.
+Press <kbd>F2</kbd> there to rename the binding and its uses in the file.
+
+### Use v0.1.1 in VS Code
+
+Once v0.1.1 is available in pkgr.art, install it in the same Linux or WSL
+environment that runs the extension host:
+
+~~~~ sh
+arturo -p install artsp 0.1.1
+~~~~
+
+> [!IMPORTANT]
+> The companion client built for v0.1.0 prefers that version when it is also
+> installed. To test this patch, set `arturo.languageServer.executable` to the
+> absolute path of your installed `~/.arturo/packages/bin/artsp` launcher and
+> run **Developer: Reload Window**. For a source checkout, use its `bin/artsp`
+> instead.
 
 ## v0.1.0 — December 24, 2026
 
