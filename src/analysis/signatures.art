@@ -1,9 +1,12 @@
 ; Track pending prefix calls while treating a completed block as one argument.
-sourceSignature: function [source cursor catalog][
-    if cursor > 65536 [return null]
-    before: take source cursor
-    builtinNames: keys catalog
-    model: sourceIndex source
+missingArgument: function [frame][
+    parameter: get frame\parameters frame\next
+    #[start: frame\start end: frame\end severity: 2 code: "missing-argument"
+      message: join @["Possible missing argument for " frame\name ": " parameter]]
+]
+
+scanPrefixCalls: function [before catalog model][
+    issues: []
     references: #[]
     loop model\occurrences 'entry [
         set references (to :string entry\start) (to :string entry\binding)
@@ -14,32 +17,59 @@ sourceSignature: function [source cursor catalog][
     containers: []
     recent: null
     pendingAttribute: false
+    executable: true
+    reliable: true
+    lineBreak: false
     loop tokens 'entry [
         token: first entry
         span: last entry
         initial: first token
-        if or? initial = ';' or? initial = '\r' initial = '\n' [continue]
+        if initial = ';' [continue]
+        if or? initial = '\r' initial = '\n' [
+            lineBreak: true
+            continue
+        ]
+        label: not? empty? match token {/^[A-Za-z_][A-Za-z0-9_?!-]*:$/}
+        if and? label lineBreak [
+            if and? executable and? reliable not? empty? calls [
+                append 'issues missingArgument last calls
+            ]
+            reliable: true
+        ]
+        lineBreak: false
         if in? token ["[" "("][
-            append 'containers @[calls]
+            append 'containers @[#[calls: calls opener: token executable: executable reliable: reliable]]
+            executable: and? executable token = "("
             calls: []
             pendingAttribute: false
+            reliable: true
             recent: null
             continue
         ]
         if in? token ["]" ")"][
-            if empty? containers [return null]
-            calls: last containers
+            if empty? containers [return #[active: null issues: issues]]
+            container: last containers
+            if and? token = ")" container\opener = "(" [
+                if and? executable and? reliable not? empty? calls [
+                    append 'issues missingArgument last calls
+                ]
+            ]
+            calls: container\calls
+            executable: container\executable
+            reliable: container\reliable
             containers: take containers ((size containers) - 1)
         ]
         if initial = '.' [
             pendingAttribute: not? empty? match token {/:$/}
+            if pendingAttribute [reliable: false]
             continue
         ]
         if pendingAttribute [
             pendingAttribute: false
             continue
         ]
-        if or? (not? empty? match token {/:$/}) in? token ["|" "+" "-" "*" "/" "=" "\\"] [
+        if or? label in? token ["|" "+" "-" "*" "/" "=" "\\"] [
+            if not? label [reliable: false]
             calls: []
             recent: null
             continue
@@ -48,17 +78,17 @@ sourceSignature: function [source cursor catalog][
         offset: to :string first span
         switch in? offset keys references [
             binding: get references offset
-            if in? binding keys model\functions [
+            if key? model\functions binding [
                 parameters: get model\functions binding
             ]
         ][
-            if in? token builtinNames [
+            if key? catalog token [
                 metadata: get catalog token
                 if in? "args" keys metadata [parameters: keys metadata\args]
             ]
         ]
         if not? empty? parameters [
-            append 'calls #[name: token parameters: parameters next: 0]
+            append 'calls #[name: token parameters: parameters next: 0 start: first span end: (1 + last span)]
             recent: null
             continue
         ]
@@ -71,18 +101,26 @@ sourceSignature: function [source cursor catalog][
             calls: take calls ((size calls) - 1)
             next: frame\next + 1
             if next < size frame\parameters [
-                append 'calls #[name: frame\name parameters: frame\parameters next: next]
+                set frame "next" next
+                append 'calls frame
                 break
             ]
         ]
     ]
     if not? empty? tokens [
-        if (first first last tokens) = ';' [return null]
+        if (first first last tokens) = ';' [return #[active: null issues: issues]]
     ]
     trailingSpace: not? empty? match before {/\s$/}
     active: switch and? not? trailingSpace dictionary? recent [recent][
         switch empty? calls [null][last calls]
     ]
+    #[active: active issues: issues]
+]
+
+sourceSignature: function [source cursor catalog][
+    if cursor > 65536 [return null]
+    scan: scanPrefixCalls (take source cursor) catalog (sourceIndex source)
+    active: scan\active
     if null? active [return null]
     label: join.with: " " append @[active\name] active\parameters
     parameters: []

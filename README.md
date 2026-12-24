@@ -14,7 +14,9 @@ Outline and Go to Symbol in Editor list top-level variables and named functions,
 with nested named functions grouped under their enclosing function.
 Live diagnostics mark unclosed and mismatched delimiters, warn about unknown
 attributes on top-level built-in calls, and hint at likely spelling mistakes
-in simple top-level assignments. A Quick Fix can apply a spelling suggestion
+in simple top-level assignments. They also warn when a known prefix call
+is still missing an argument before a new top-level assignment or a closing
+parenthesis in a top-level expression. A Quick Fix can apply a spelling suggestion
 to the current document version. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
 
 ## Testing

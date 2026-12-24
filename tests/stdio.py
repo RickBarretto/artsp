@@ -201,6 +201,21 @@ def main():
         {"id": 40, "method": "textDocument/documentSymbol", "params": {
             "textDocument": {"uri": "untitled:unopened"},
         }},
+        *(
+            {"method": "textDocument/didOpen", "params": {"textDocument": {
+                "uri": "untitled:arity-" + name, "version": 1, "text": source,
+            }}}
+            for name, source in [
+                ("user", "calculate: function [price quantity][price * quantity]\n"
+                         "result: calculate 100\nnext: 1"),
+                ("nested", 'print (replace "hello" "h")'),
+                ("typing", "append [1]"),
+                ("multiline", "append [1]\n2\nnext: 1"),
+                ("data", "items: [append [1]\nlabel: 1]"),
+                ("infix", "append [1] + 2\nnext: 1"),
+            ]
+        ),
+        change("untitled:arity-user", 2, edit(1, 21, 1, 21, " 3")),
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -327,6 +342,22 @@ def main():
     ]
     assert outline[1]["children"][0]["selectionRange"]["start"] == {"line": 3, "character": 4}
     assert replies[40] == []
+    by_uri = {
+        event["uri"]: event["diagnostics"] for event in published if event.get("version") == 1
+    }
+    for name, line, column, function, argument in [
+        ("user", 1, 8, "calculate", "quantity"),
+        ("nested", 0, 7, "replace", "replacement"),
+    ]:
+        diagnostic, = by_uri["untitled:arity-" + name]
+        assert diagnostic["code"] == "missing-argument" and diagnostic["severity"] == 2
+        assert diagnostic["range"]["start"] == {"line": line, "character": column}
+        assert diagnostic["message"] == f"Possible missing argument for {function}: {argument}"
+    for name in ("typing", "multiline", "data", "infix"):
+        assert by_uri["untitled:arity-" + name] == [], by_uri["untitled:arity-" + name]
+    updated_arity = next(event for event in published
+                         if event["uri"] == "untitled:arity-user" and event["version"] == 2)
+    assert updated_arity["diagnostics"] == []
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

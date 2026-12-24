@@ -1,8 +1,8 @@
 builtinNames: keys symbols
 import ./{analysis/source.art}!
 import ./{analysis/definitions.art}!
-import ./{analysis/diagnostics.art}!
 import ./{analysis/signatures.art}!
+import ./{analysis/diagnostics.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
 import ./{providers/code-actions.art}!
