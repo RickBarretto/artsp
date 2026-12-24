@@ -1,0 +1,76 @@
+openLocal: foreign 'open [path :string flags :cint] :cint
+closeLocal: foreign 'close [fd :cint] :cint
+readLink: foreign 'readlink [path :string buffer :binary length :csize] :i64
+
+localFilePath: function [uri][
+    if not? string? uri [return null]
+    if not? prefix? uri "file:///" [return null]
+    encoded: slice uri 7 ((size uri) - 1)
+    if not? empty? match encoded {/[?#]|%(?![0-9a-fA-F][0-9a-fA-F])/} [return null]
+    path: decode.url replace encoded "+" "%2B"
+    if or? in? (to :char 0) path not? empty? match path {/[\r\n]/} [return null]
+    normalize path
+]
+
+localFileUri: function [path][
+    append "file://" encode.url.spaces path
+]
+
+workspaceRoots: function [params][
+    roots: []
+    if not? dictionary? params [return roots]
+    folders: switch key? params "workspaceFolders" [get params "workspaceFolders"][null]
+    if block? folders [
+        loop folders 'folder [
+            if dictionary? folder [
+                if key? folder "uri" [
+                    root: localFilePath folder\uri
+                    if string? root [append 'roots root]
+                ]
+            ]
+        ]
+    ]
+    if and? empty? roots key? params "rootUri" [
+        root: localFilePath params\rootUri
+        if string? root [append 'roots root]
+    ]
+    roots
+]
+
+containsPath: function [root path][
+    boundary: switch root = "/" [root][append root "/"]
+    prefix? path boundary
+]
+
+readLocalSource: function [path][
+    ; Linux O_PATH | O_CLOEXEC obtains a descriptor without opening devices or FIFOs.
+    linkFd: openLocal path 2621440
+    if linkFd < 0 [return null]
+    procPath: append "/proc/self/fd/" to :string linkFd
+    chunk: to :binary (array.of: 8192 0)
+    resolved: readLink procPath chunk size chunk
+    data: null
+    if resolved > 0 [
+        actual: to :string take chunk resolved
+        ; Read through the checked descriptor, so swapping a path cannot redirect the read.
+        if and? actual = path file? procPath [
+            ; Linux O_NONBLOCK | O_CLOEXEC. The reopened descriptor is read-only.
+            fd: openLocal procPath 526336
+            if fd >= 0 [
+                contents: to :binary []
+                while [true][
+                    count: readBytes fd chunk (size chunk)
+                    if count = 0 [
+                        data: to :string contents
+                        break
+                    ]
+                    if or? count < 0 ((size contents) + count) > 262144 [break]
+                    append 'contents take chunk count
+                ]
+                discard closeLocal fd
+            ]
+        ]
+    ]
+    discard closeLocal linkFd
+    data
+]

@@ -1,0 +1,125 @@
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from stdio import decode, encode
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def opened(uri, text, version=1):
+    return {"method": "textDocument/didOpen", "params": {
+        "textDocument": {"uri": uri, "text": text, "version": version},
+    }}
+
+
+def definition(request, uri, line, column):
+    return {"id": request, "method": "textDocument/definition", "params": {
+        "textDocument": {"uri": uri}, "position": {"line": line, "character": column},
+    }}
+
+
+def exchange(workspace, messages, **initialize):
+    messages = [
+        {"id": 0, "method": "initialize", "params": initialize},
+        *messages,
+        {"id": 99, "method": "shutdown"},
+        {"method": "exit"},
+    ]
+    process = subprocess.run(
+        [ROOT / "bin" / "artsp", "--stdio"],
+        cwd=workspace,
+        input=b"".join(map(encode, messages)),
+        capture_output=True,
+        timeout=10,
+        check=True,
+    )
+    assert not process.stderr, process.stderr.decode()
+    responses = {}
+    for message in decode(process.stdout):
+        if "id" in message:
+            assert "error" not in message, message
+            responses[message["id"]] = message["result"]
+    return responses
+
+
+def location(uri, line, column, length):
+    return {"uri": uri, "range": {
+        "start": {"line": line, "character": column},
+        "end": {"line": line, "character": column + length},
+    }}
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="artsp-local-imports.") as directory:
+        base = Path(directory)
+        workspace = base / "workspace"
+        workspace.mkdir()
+        origin = workspace / "main.art"
+        helper = workspace / "helper + values.art"
+        helper.write_text('print "🌍" calculate: function [price][price * 2]\n'
+                          'write "executed" "marker.txt"\n', encoding="utf-8")
+        duplicate = workspace / "duplicate.art"
+        duplicate.write_text("calculate: function [price][price]\n", encoding="utf-8")
+        outside = base / "outside.art"
+        outside.write_text("outside: 1\n", encoding="utf-8")
+        (workspace / "link.art").symlink_to(outside)
+        os.mkfifo(workspace / "pipe.art")
+
+        uri, target = origin.as_uri(), helper.as_uri()
+        source = 'import relative "helper + values.art"!\nresult: calculate 5'
+        scenarios = [
+            opened(uri, source),
+            definition(1, uri, 1, 10),
+            opened(target, "\ncalculate: function [price][price * 3]"),
+            definition(2, uri, 1, 10),
+            opened(uri, 'import ./{helper + values.art}!\ncalculate: 10\nprint calculate', 2),
+            definition(3, uri, 2, 9),
+            opened(uri, 'import ./{helper + values.art}!\nimport ./{duplicate}!\nprint calculate', 3),
+            definition(4, uri, 2, 9),
+            opened(uri, 'import relative "../outside.art"!\nimport ./{link.art}!\nprint outside', 4),
+            definition(5, uri, 2, 8),
+            opened(uri, 'import ./{pipe.art}!\nprint unknown', 5),
+            definition(6, uri, 1, 8),
+            opened(uri, '; import ./{helper + values.art}!\n'
+                        'print "import relative helper"\n'
+                        'data: [import ./{helper + values.art}!]\nprint calculate', 6),
+            definition(7, uri, 3, 9),
+            opened(uri, 'print calculate\nimport ./{helper + values.art}!', 7),
+            definition(8, uri, 0, 9),
+            opened(uri, 'import ./{helper + values.art}!\nprint calculate', 8),
+            definition(9, uri, 1, 9),
+            opened(uri, 'note: « import ./{helper + values.art}!\n'
+                        'html: {<b>{nested}</b> import ./{helper + values.art}!}\n'
+                        'data: #[value: import ./{helper + values.art}!]\n'
+                        'values: @[import ./{helper + values.art}!]\n'
+                        'print calculate', 9),
+            definition(10, uri, 4, 9),
+        ]
+        results = exchange(
+            workspace, scenarios, workspaceFolders=[{"uri": workspace.as_uri(), "name": "test"}],
+        )
+        assert results[1] == location(target, 0, 11, 9), results[1]
+        assert results[2] == location(target, 1, 0, 9), results[2]
+        assert results[3] == location(uri, 1, 0, 9), results[3]
+        assert all(results[request] is None for request in range(4, 9)), results
+        assert results[9] == location(target, 1, 0, 9), results[9]
+        assert results[10] is None
+        assert not (workspace / "marker.txt").exists()
+
+        without_root = exchange(workspace, [opened(uri, source), definition(1, uri, 1, 10)])
+        assert without_root[1] is None
+        with_root_uri = exchange(
+            workspace, [opened(uri, source), definition(1, uri, 1, 10)], rootUri=workspace.as_uri(),
+        )
+        assert with_root_uri[1] == location(target, 0, 11, 9), with_root_uri
+
+    print("ArtSP local import navigation and filesystem boundary tests passed")
+
+
+if __name__ == "__main__":
+    main()
