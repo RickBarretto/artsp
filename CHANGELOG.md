@@ -1,7 +1,7 @@
 Changelog
 =========
 
-## v0.1.0 — 2026-12-24
+## v0.1.0 — December 24, 2026
 
 The first ArtSP preview brings completion, navigation, and live feedback to
 Arturo files. Use the examples below to try it in your editor.
