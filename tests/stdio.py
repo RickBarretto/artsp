@@ -152,6 +152,15 @@ def main():
         {"method": "textDocument/didOpen", "params": {"textDocument": {
             "uri": "untitled:mismatch", "version": 1, "text": 'print [) ]',
         }}},
+        *(
+            {"method": "textDocument/didOpen", "params": {"textDocument": {
+                "uri": uri, "version": 1, "text": "price: 100\ntotal: prcie" + suffix,
+            }}}
+            for uri, suffix in [
+                ("untitled:bare-typo", ""), ("untitled:commented-typo", " ; comment"),
+                ("untitled:typo-before-line", "\nprint total"), ("untitled:unknown-call", " 2"),
+            ]
+        ),
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -248,6 +257,12 @@ def main():
     assert [item["code"] for item in mismatched["diagnostics"]] == [
         "mismatched-delimiter", "unexpected-delimiter",
     ]
+    for uri in ("untitled:bare-typo", "untitled:commented-typo", "untitled:typo-before-line"):
+        event = next(event for event in published if event["uri"] == uri)
+        assert [item["code"] for item in event["diagnostics"]] == ["possible-typo"], event
+        assert "Did you mean price?" in event["diagnostics"][0]["message"]
+    unknown_call = next(event for event in published if event["uri"] == "untitled:unknown-call")
+    assert unknown_call["diagnostics"] == []
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

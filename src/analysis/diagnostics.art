@@ -14,6 +14,17 @@ closeSpelling: function [name candidate][
     and? right = (left + 1) and? (get name left) = get candidate right (get name right) = get candidate left
 ]
 
+simpleAssignmentValue: function [source tokens index finish][
+    if (index + 1) >= size tokens [return true]
+    following: get tokens (index + 1)
+    token: first following
+    if or? in? token ["+" "-" "*" "/"] (first token) = ';' [return true]
+    start: first last following
+    if start =< finish [return false]
+    gap: slice source finish (start - 1)
+    not? empty? match gap {/[\r\n]/}
+]
+
 ; Syntax checks work from tokens so quoted data and comments are opaque.
 sourceDiagnostics: function [source catalog][
     issues: []
@@ -57,18 +68,15 @@ sourceDiagnostics: function [source catalog][
         if and? empty? pending afterLabel [
             if and? (size token) >= 4 isDefinitionName token [
                 if and? not? key? bound (to :string start) not? key? catalog token [
-                    if (index + 1) < size tokens [
-                        following: first get tokens (index + 1)
-                        if in? following ["+" "-" "*" "/"] [
-                            candidates: []
-                            loop declared 'name [
-                                if closeSpelling token name [append 'candidates name]
-                            ]
-                            if (size candidates) = 1 [
-                                append 'issues #[start: start end: finish severity: 4 code: "possible-typo"
-                                                 message: join @["Possibly undefined symbol: " token
-                                                                 ". Did you mean " first candidates "?"]]
-                            ]
+                    if simpleAssignmentValue source tokens index finish [
+                        candidates: []
+                        loop declared 'name [
+                            if closeSpelling token name [append 'candidates name]
+                        ]
+                        if (size candidates) = 1 [
+                            append 'issues #[start: start end: finish severity: 4 code: "possible-typo"
+                                             message: join @["Possibly undefined symbol: " token
+                                                             ". Did you mean " first candidates "?"]]
                         ]
                     ]
                 ]
