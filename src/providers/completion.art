@@ -1,0 +1,103 @@
+attributeOwner: function [tokens][
+    count: size tokens
+    if count < 2 [return null]
+    ownerIndex: count - 2
+    owner: first get tokens ownerIndex
+    while [and? ownerIndex > 0 prefix? owner "."][
+        dec 'ownerIndex
+        owner: first get tokens ownerIndex
+    ]
+    if owner <> "]" [return owner]
+
+    ends: blockEnds tokens
+    loop keys ends 'key [
+        if (get ends key) = ownerIndex [
+            opening: to :integer key
+            if opening > 0 [
+                index: opening - 1
+                while [index >= 0][
+                    candidate: first get tokens index
+                    if in? candidate ["function" "method" "$"] [return candidate]
+                    if not? prefix? candidate "." [break]
+                    dec 'index
+                ]
+            ]
+            break
+        ]
+    ]
+    null
+]
+
+completionDetail: function [metadata][
+    if metadata\type <> :function [return append ":" to :string metadata\type]
+    label: join.with: " " append @[metadata\name] (keys metadata\args)
+    if not? key? metadata "returns" [return label]
+    returned: map metadata\returns 'kind [append ":" to :string kind]
+    join @[label " → " join.with: " | " returned]
+]
+
+sourceCompletion: function [source cursor catalog][
+    if cursor > 65536 [return []]
+    before: take source cursor
+    tokens: definitionTokens before
+    filter: ""
+    if not? empty? tokens [
+        tail: last tokens
+        token: first tail
+        if cursor = (1 + last last tail) [
+            if or? token = "." not? empty? match token {/^\.[A-Za-z_][A-Za-z0-9_?!-]*$/} [
+                items: []
+                owner: attributeOwner tokens
+                if owner = "$" [owner: "function"]
+                if not? string? owner [return items]
+                if not? key? catalog owner [return items]
+                metadata: get catalog owner
+                if not? key? metadata "attrs" [return items]
+                prefix: last split.by: "." token
+                loop keys metadata\attrs 'name [
+                    if prefix? name prefix [
+                        attribute: get metadata\attrs name
+                        types: map attribute\types 'kind [append ":" to :string kind]
+                        append 'items #[label: name kind: 10 detail: join.with: " | " types
+                                        documentation: attribute\description]
+                    ]
+                ]
+                return items
+            ]
+            if isDefinitionName token [filter: token]
+            if in? (first token) [';' '"' '{' '«'] [return []]
+        ]
+    ]
+    model: sourceIndex source
+    items: []
+    seen: #[]
+    limit: 100
+    loop model\declarations 'declaration [
+        name: declaration\name
+        if and? prefix? name filter not? key? seen name [
+            set seen name true
+            kind: switch declaration\kind = 12 [3][
+                switch declaration\kind = 6 [2][switch declaration\kind = 5 [7][6]]
+            ]
+            item: #[label: name kind: kind]
+            binding: to :string declaration\start
+            if key? model\functions binding [
+                metadata: get model\functions binding
+                set item "detail" metadata\label
+            ]
+            append 'items item
+        ]
+        if (size items) >= limit [return #[isIncomplete: true items: items]]
+    ]
+    loop keys catalog 'name [
+        if and? prefix? name filter not? key? seen name [
+            metadata: get catalog name
+            kind: switch metadata\type = :function [3][21]
+            item: #[label: name kind: kind detail: completionDetail metadata]
+            if key? metadata "description" [set item "documentation" metadata\description]
+            append 'items item
+        ]
+        if (size items) >= limit [return #[isIncomplete: true items: items]]
+    ]
+    items
+]

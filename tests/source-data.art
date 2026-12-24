@@ -11,3 +11,10 @@ ensure [(to :string first urlText\native) = "http"]
 
 nulText: analyze append "price: 5" to :string to :char 0
 ensure [null? nulText\native]
+
+quotedText: analyze {note: « remember: [draft
+html: {<b>{bold}</b> [link}
+after: 1}
+ensure [not? key? quotedText\declarations "remember"]
+ensure [key? quotedText\declarations "html"]
+ensure [quotedText\declarations\after\line = 2]

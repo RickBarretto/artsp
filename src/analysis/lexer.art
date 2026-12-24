@@ -1,0 +1,30 @@
+; Match bounds are inclusive Arturo string indices, including on Unicode text.
+sourceTokens: function [source][
+    result: match.full source {/(?x)
+          ;[^\r\n]*
+        | ««[\s\S]*?(?:»»|$)
+        | «[^\r\n]*
+        | "(?:\\.|[^"\\\r\n])*"?
+        | ---[\s\S]*
+        | \x7b(?:![A-Za-z]*)?:[\s\S]*?(?::\x7d|$)
+        | \x7b(?:![A-Za-z]*)?\/(?:\\.|[\s\S])*?\/[ims]*\x7d
+        | (?<curly>\x7b(?:[^\x7b\x7d]++|(?&curly))*\x7d)
+        | \x7b[\s\S]*
+        | '(?:\\.|[^'\\\r\n])'
+        | '[A-Za-z_][A-Za-z0-9_?!-]*
+        | [:.][A-Za-z_][A-Za-z0-9_?!-]*:?
+        | [A-Za-z_][A-Za-z0-9_?!-]*(?:\\[A-Za-z_0-9?!-]+)+:?
+        | [A-Za-z_][A-Za-z0-9_?!-]*:?
+        | -?[0-9]+(?:\.\.?[0-9]+)*
+        | [#@]?\[
+        | \r\n|\r|\n
+        | [^\s,]
+    /}
+    result\matches
+]
+
+lineBreakToken?: function [text][
+    in? text ["\r" "\n" "\r\n"]
+]
+
+blockStart?: function [text][in? text ["[" "#[" "@["]]

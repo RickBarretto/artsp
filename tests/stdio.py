@@ -19,6 +19,10 @@ def decode(data):
         data = data[length:]
 
 
+def completion_items(result):
+    return result["items"] if isinstance(result, dict) else result
+
+
 def edit(line, start, end_line, end, text):
     return {"range": {
         "start": {"line": line, "character": start},
@@ -257,10 +261,10 @@ def main():
         replies[message["id"]] = message["result"]
     assert replies[1]["capabilities"]["hoverProvider"]
     assert "append" in replies[2]["contents"]["value"].lower()
-    assert {item["label"] for item in replies[3]} == {"import", "export", "memoize", "inline"}
-    assert "price" in {item["label"] for item in replies[5]}
+    assert {item["label"] for item in completion_items(replies[3])} == {"import", "export", "memoize", "inline"}
+    assert "price" in {item["label"] for item in completion_items(replies[5])}
     assert replies[1]["capabilities"]["textDocumentSync"]["change"] == 2
-    updated = {item["label"] for item in replies[6]}
+    updated = {item["label"] for item in completion_items(replies[6])}
     assert {"total", "amount"} <= updated
     assert not {"stale", "price", "discarded", "cost"} & updated
     for request, function, active in [

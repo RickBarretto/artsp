@@ -12,6 +12,7 @@ Run these commands from the ArtSP checkout.
 ~~~~ sh
 python3 tests/stdio.py
 python3 tests/recovery.py
+python3 tests/review.py
 ~~~~
 
 The stdio test covers initialization, incremental UTF-16 edits, completion,
@@ -19,7 +20,8 @@ hover, signature help, navigation, rename, document symbols, diagnostics,
 Quick Fix, cancellation, and shutdown. The recovery test checks fragmented
 messages, malformed JSON, incomplete source, and source-only parsing. It also
 opens a temporary workspace entrypoint and checks that its import does not write
-its marker file.
+its marker file. The review regressions cover Arturo string forms, executable
+blocks, type and method symbols, hover, completion, and signature help.
 
 VS Code smoke test
 ------------------

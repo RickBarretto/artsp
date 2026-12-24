@@ -1,0 +1,97 @@
+; Track paired groups so block contents count as a single source value.
+blockEnds: function [tokens][
+    openings: []
+    ends: #[]
+    index: 0
+    loop tokens 'token [
+        text: first token
+        if or? blockStart? text text = "(" [
+            closer: switch text = "(" [")"]["]"]
+            append 'openings #[index: index closer: closer]
+        ]
+        if and? in? text ["]" ")"] not? empty? openings [
+            opening: last openings
+            if text = opening\closer [set ends (to :string opening\index) index]
+            openings: take openings ((size openings) - 1)
+        ]
+        inc 'index
+    ]
+    ends
+]
+
+nextBlockEnd: function [ends index fallback][
+    key: to :string index
+    switch key? ends key [get ends key][fallback]
+]
+
+afterAtom: function [tokens ends index][
+    text: first get tokens index
+    switch or? blockStart? text text = "(" [
+        1 + nextBlockEnd ends index (size tokens)
+    ][index + 1]
+]
+
+afterAttributes: function [tokens ends start][
+    count: size tokens
+    index: start
+    while [index < count][
+        token: first get tokens index
+        if empty? match token {/^\.[A-Za-z_][A-Za-z0-9_?!-]*:?$/} [break]
+        inc 'index
+        if and? suffix? token ":" index < count [index: afterAtom tokens ends index]
+    ]
+    index
+]
+
+; These built-ins evaluate their marked block arguments in the surrounding scope.
+flowArguments: #[
+    if: [0 1]
+    unless: [0 1]
+    else: [1]
+    while: [1 1]
+    loop: [0 0 1]
+    do: [1]
+    try: [1]
+    map: [0 0 1]
+    select: [0 0 1]
+]
+
+sourceArities: arity
+
+expressionEnd: function [tokens ends index][
+    next: index
+    waiting: 1
+    steps: 0
+    count: size tokens
+    while [and? next < count steps < 64][
+        token: first get tokens next
+        if or? (suffix? token ":") in? token ["]" ")" "|" "->"] [return count]
+        following: afterAtom tokens ends next
+        dec 'waiting
+        if key? sourceArities token [
+            waiting: waiting + get sourceArities token
+            following: afterAttributes tokens ends following
+        ]
+        if and? waiting = 0 following < count [
+            if in? (first get tokens following) ["+" "-" "*" "/" "=" "<>" "<" ">" "=<" ">="] [
+                inc 'waiting
+                inc 'following
+            ]
+        ]
+        if waiting = 0 [return following]
+        inc 'steps
+        next: following
+    ]
+    count
+]
+
+markFlowBlocks: function [tokens ends executable start roles][
+    index: afterAttributes tokens ends start
+    loop roles 'evaluated [
+        if index >= size tokens [break]
+        if and? evaluated = 1 "[" = first get tokens index [
+            set executable (to :string index) true
+        ]
+        index: expressionEnd tokens ends index
+    ]
+]

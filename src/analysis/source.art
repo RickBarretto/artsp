@@ -1,3 +1,5 @@
+import ./{lexer.art}!
+
 buildBuiltinIndex: function [names][
     catalog: #[]
     loop names 'name [
@@ -22,16 +24,26 @@ analyze: function [source][
         ]
     ]
     declarations: #[]
+    breaks: match.bounds source {/\r\n|\r|\n/}
     row: 0
-    loop split.lines source 'line [
-        labels: match line {/^[ \t]*[A-Za-z_][A-Za-z0-9_?!-]*:/}
-        if not? empty? labels [
-            title: strip first labels
-            name: take title ((size title) - 1)
-            column: (size first labels) - size title
-            set declarations name #[line: row column: column length: size name]
+    lineStart: 0
+    loop (sourceTokens source) 'entry [
+        span: last entry
+        start: first span
+        while [row < size breaks][
+            boundary: get breaks row
+            if (last boundary) >= start [break]
+            lineStart: 1 + last boundary
+            inc 'row
         ]
-        inc 'row
+        text: first entry
+        if not? empty? match text {/^[A-Za-z_][A-Za-z0-9_?!-]*:$/} [
+            before: switch start > lineStart [slice source lineStart (start - 1)][""]
+            if empty? strip before [
+                name: take text ((size text) - 1)
+                set declarations name #[line: row column: start - lineStart length: size name]
+            ]
+        ]
     ]
     #[native: native declarations: declarations]
 ]
