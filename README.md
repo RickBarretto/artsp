@@ -12,6 +12,8 @@
 
 <p align="center">
     <a href="https://arturo-lang.io/"><img src="https://img.shields.io/badge/language-Arturo-000000?style=flat&amp;colorA=000000&amp;colorB=000000" alt="Language: Arturo" /></a>
+    &nbsp;
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-000000?style=flat&amp;colorA=000000&amp;colorB=000000" alt="MIT license" /></a>
 </p>
 
 ArtSP is a language server written in Arturo. Open this example in your
@@ -51,7 +53,7 @@ workspace text as data and leaves imports unevaluated.
 Installation
 ------------
 
-ArtSP v0.1 is a local preview. From your ArtSP checkout, add the launcher to
+ArtSP v0.1.0 is a preview. From your ArtSP checkout, add the launcher to
 your shell's `PATH` for the current session.
 
 ~~~~ sh
@@ -117,6 +119,9 @@ updates.
 Documentation
 -------------
 
+- [Contributing](CONTRIBUTING.md) covers onboarding and the architecture.
+- [Changelog](CHANGELOG.md) records release changes.
+- [Roadmap](ROADMAP.md) tracks upcoming milestones.
 - [Development and testing](docs/development.md) covers the stdio checks,
   VS Code setup, and startup errors.
 - Navigation and rename work within the current document. Signature help

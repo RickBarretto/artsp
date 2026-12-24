@@ -3,3 +3,6 @@ description: "Language intelligence for Arturo"
 entry: "src/analysis/source"
 executable: "cli"
 requires: [>= 0.11.1]
+license: "MIT"
+authors: ["RickBarretto"]
+repository: "https://github.com/RickBarretto/artsp"
