@@ -4,14 +4,16 @@ ArtSP is an Arturo language server. This development version targets Arturo 0.11
 
 The server currently supports versioned incremental document synchronization, runtime built-in hover and completion, and basic source-label and built-in attribute completion. Signature help uses the
 installed runtime’s argument names for built-in prefix calls, including nested
-calls and block arguments. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
+calls and block arguments. Go to Definition resolves same-document labels,
+named functions, and function parameters, including parameters that shadow an
+outer variable. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
 
 ## Testing
 
 From this directory, run `python3 tests/stdio.py` with Arturo 0.11.1 available.
 The smoke test verifies initialization, hover, attribute and local completion,
-UTF-16 incremental edits, stale version handling, built-in signature help, and
-shutdown over stdio.
+UTF-16 incremental edits, stale version handling, built-in signature help, scoped definitions,
+and shutdown over stdio.
 
 ### Test ArtSP in VS Code
 
@@ -28,6 +30,7 @@ host.
    `memoize`, `import`, and `export`. Add `price: 100` and trigger completion on
    the next line to check for `price`. Type `replace "Hello world" "world" `
    with a trailing space to see `replacement` highlighted in signature help.
+   Press **F12** on `price` in `print price` to jump to `price: 100`.
 
 If you launch with `code --extensionDevelopmentPath="$(pwd)"` instead, run it
 from `extension/` and set the executable in the Development Host's User

@@ -1,0 +1,102 @@
+; Match bounds are inclusive Arturo string indices, including on Unicode text.
+definitionTokens: function [source][
+    result: match.full source {/;[^\r\n]*|"(?:\\.|[^"\\\r\n])*"?|\x7b[^\x7d]*\x7d?|---[\s\S]*?(?:---|$)|'(?:\\.|[^'\\\r\n])'|'[A-Za-z_][A-Za-z0-9_?!-]*|[:.][A-Za-z_][A-Za-z0-9_?!-]*:?|[A-Za-z_][A-Za-z0-9_?!-]*(?:\\[A-Za-z_0-9?!-]+)+:?|[A-Za-z_][A-Za-z0-9_?!-]*:?|[^\s,]/}
+    result\matches
+]
+
+blockEnds: function [tokens][
+    openings: []
+    ends: #[]
+    index: 0
+    loop tokens 'token [
+        text: first token
+        if text = "[" [append 'openings index]
+        if and? text = "]" not? empty? openings [
+            set ends (to :string last openings) index
+            openings: take openings ((size openings) - 1)
+        ]
+        inc 'index
+    ]
+    ends
+]
+
+nextBlockEnd: function [ends index fallback][
+    key: to :string index
+    switch in? key keys ends [get ends key][fallback]
+]
+
+isDefinitionName: function [text][
+    not? empty? match text {/^[A-Za-z_][A-Za-z0-9_?!-]*$/}
+]
+
+sourceDefinition: function [source cursor][
+    if (size source) > 65536 [return null]
+    tokens: definitionTokens source
+    ends: blockEnds tokens
+    count: size tokens
+    top: #[bindings: #[] limit: count]
+    scopes: @[top]
+    index: 0
+    while [index < count][
+        scope: last scopes
+        token: get tokens index
+        text: first token
+        span: last token
+        if (first span) > cursor [return null]
+        if index = scope\limit [
+            scopes: take scopes ((size scopes) - 1)
+            inc 'index
+            continue
+        ]
+        if text = "[" [
+            index: 1 + nextBlockEnd ends index count
+            continue
+        ]
+        labels: match text {/^[A-Za-z_][A-Za-z0-9_?!-]*:$/}
+        if not? empty? labels [
+            name: take text ((size text) - 1)
+            set scope\bindings name #[start: first span length: size name]
+            if cursor =< last span [return get scope\bindings name]
+
+            if (index + 2) < count [
+                operator: first get tokens (index + 1)
+                parameterStart: index + 2
+                if and? in? operator ["function" "$"] "[" = first get tokens parameterStart [
+                    parameterEnd: nextBlockEnd ends parameterStart count
+                    bodyStart: parameterEnd + 1
+                    if and? bodyStart < count "[" = first get tokens bodyStart [
+                        bindings: #[]
+                        parameter: parameterStart + 1
+                        while [parameter < parameterEnd][
+                            entry: get tokens parameter
+                            parameterName: first entry
+                            if isDefinitionName parameterName [
+                                parameterSpan: last entry
+                                location: #[start: first parameterSpan length: size parameterName]
+                                set bindings parameterName location
+                                if and? cursor >= first parameterSpan cursor =< last parameterSpan [
+                                    return location
+                                ]
+                            ]
+                            inc 'parameter
+                        ]
+                        bodyEnd: nextBlockEnd ends bodyStart count
+                        append 'scopes @[#[bindings: bindings limit: bodyEnd]]
+                        index: bodyStart + 1
+                        continue
+                    ]
+                ]
+            ]
+        ]
+        if and? (cursor =< last span) isDefinitionName text [
+            loop reverse scopes 'candidate [
+                if in? text keys candidate\bindings [
+                    return get candidate\bindings text
+                ]
+            ]
+            return null
+        ]
+        inc 'index
+    ]
+    null
+]

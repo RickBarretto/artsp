@@ -33,12 +33,12 @@ def change(uri, version, *edits):
     }}
 
 
-def signature_messages(uri, text, positions):
+def document_requests(method, uri, text, positions):
     document = {"uri": uri, "version": 1, "text": text}
     return [
         {"method": "textDocument/didOpen", "params": {"textDocument": document}},
         *(
-            {"id": request, "method": "textDocument/signatureHelp", "params": {
+            {"id": request, "method": method, "params": {
                 "textDocument": {"uri": uri}, "position": {"line": line, "character": column},
             }}
             for request, line, column in positions
@@ -73,13 +73,25 @@ def main():
         {"id": 6, "method": "textDocument/completion", "params": {
             "textDocument": {"uri": document["uri"]}, "position": {"line": 1, "character": 0},
         }},
-        *signature_messages("untitled:signature", 'replace "🌍 world" "world" ', [(7, 0, 27)]),
-        *signature_messages("untitled:nested", "print add mul 2 3 4", [
+        *document_requests("textDocument/signatureHelp", "untitled:signature", 'replace "🌍 world" "world" ', [(7, 0, 27)]),
+        *document_requests("textDocument/signatureHelp", "untitled:nested", "print add mul 2 3 4", [
             (8, 0, len("print add mul 2 ")),
             (9, 0, len("print add mul 2 3 ")),
             (10, 0, len("print ")),
         ]),
-        *signature_messages("untitled:block", "append [1 2] ", [(11, 0, 13)]),
+        *document_requests("textDocument/signatureHelp", "untitled:block", "append [1 2] ", [(11, 0, 13)]),
+        *document_requests("textDocument/definition", "untitled:definition",
+                           'print "🌍" price: 5\r\n'
+                           'calculate: function [price :integer quantity][\r\n'
+                           '    total: price * quantity\r\n'
+                           '    print total\r\n'
+                           ']\r\n'
+                           'result: calculate price 3\r\n'
+                           '; calculate\r\n'
+                           'print "calculate"\r\n'
+                           'print total',
+                           [(12, 5, 10), (13, 2, 13), (14, 5, 20), (15, 3, 12),
+                            (16, 6, 4), (17, 7, 9), (18, 8, 7)]),
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -111,6 +123,17 @@ def main():
         assert signature["signatures"][0]["label"].split()[0] == function, signature
         assert signature["activeParameter"] == active, signature
     assert replies[7]["signatures"][0]["parameters"][2]["label"] == "replacement"
+    for request, line, start, end in [
+        (12, 1, 0, 9), (13, 1, 21, 26), (14, 0, 11, 16), (15, 2, 4, 9),
+    ]:
+        assert replies[request] == {
+            "uri": "untitled:definition",
+            "range": {
+                "start": {"line": line, "character": start},
+                "end": {"line": line, "character": end},
+            },
+        }, replies[request]
+    assert all(replies[request] is None for request in (16, 17, 18))
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

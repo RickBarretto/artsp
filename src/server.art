@@ -1,6 +1,7 @@
 builtinNames: keys symbols
 import ./{analysis/source.art}!
 import ./{analysis/signatures.art}!
+import ./{analysis/definitions.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
 
@@ -37,7 +38,7 @@ dispatch: function [message][
     errorCode: null
     case method [
         "initialize" -> do [
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "shutdown" -> do [stopped: true]
         "exit" -> do [exit switch stopped [0][1]]
@@ -90,6 +91,21 @@ dispatch: function [message][
                 source: get documents uri
                 cursor: positionIndex source params\position
                 if integer? cursor [result: builtinSignature source cursor catalog]
+            ]
+        ]
+        "textDocument/definition" -> do [
+            uri: params\textDocument\uri
+            if in? uri keys documents [
+                source: get documents uri
+                cursor: positionIndex source params\position
+                if integer? cursor [
+                    declaration: sourceDefinition source cursor
+                    if dictionary? declaration [
+                        start: documentPosition source declaration\start
+                        end: documentPosition source (declaration\start + declaration\length)
+                        result: #[uri: uri range: #[start: start end: end]]
+                    ]
+                ]
             ]
         ]
         "textDocument/hover" -> do [

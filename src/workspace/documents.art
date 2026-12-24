@@ -45,3 +45,22 @@ applyChanges: function [source changes][
     ]
     updated
 ]
+
+documentPosition: function [source offset][
+    row: 0
+    units: 0
+    afterCr: false
+    loop take source offset 'letter [
+        codepoint: to :integer letter
+        if not? and? afterCr codepoint = 10 [
+            switch or? codepoint = 10 codepoint = 13 [
+                inc 'row
+                units: 0
+            ][
+                units: units + switch codepoint > 65535 [2][1]
+            ]
+        ]
+        afterCr: codepoint = 13
+    ]
+    #[line: row character: units]
+]
