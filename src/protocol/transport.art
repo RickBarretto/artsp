@@ -19,3 +19,85 @@ sendMessage: function [message][
         pending: dropBytes pending written
     ]
 ]
+
+pollInput: foreign 'poll [descriptors :binary count :culong timeout :cint] :cint
+
+inputReady: function [descriptor][
+    (pollInput descriptor 1 0) > 0
+]
+
+requestKey: function [id][
+    switch string? id [append "s:" id][append "n:" to :string id]
+]
+
+queueMessage: function [state message][
+    if not? dictionary? message [return null]
+    if not? key? message "method" [return null]
+    if message\method = "$/cancelRequest" [
+        if key? message "params" [
+            if and? dictionary? message\params key? message\params "id" [
+                key: requestKey message\params\id
+                if key? state\pending key [set state\pending key true]
+            ]
+        ]
+        return null
+    ]
+    if key? message "id" [
+        set state\pending (requestKey message\id) false
+    ]
+    set state "queue" append state\queue @[message]
+]
+
+readInput: function [state][
+    count: readBytes 0 state\chunk (size state\chunk)
+    if count =< 0 [
+        set state "eof" true
+        return null
+    ]
+    buffer: append state\buffer take state\chunk count
+    expected: state\expected
+    while [true][
+        if null? expected [
+            header: to :string take buffer 8192
+            boundary: index header "\r\n\r\n"
+            if null? boundary [
+                if (size buffer) >= 8192 [exit 1]
+                break
+            ]
+            lengths: match (take header boundary) {/(?im)^Content-Length:[ \t]*([0-9]+)\r?$/}
+            if empty? lengths [exit 1]
+            digits: match first lengths {/[0-9]+/}
+            if (size first digits) > 8 [exit 1]
+            expected: to :integer first digits
+            if expected > 16777216 [exit 1]
+            buffer: dropBytes buffer (boundary + 4)
+        ]
+        if (size buffer) < expected [break]
+        payload: to :string take buffer expected
+        buffer: dropBytes buffer expected
+        expected: null
+        message: null
+        failure: try [message: read.json append padding payload]
+        switch null? failure [
+            queueMessage state message
+        ][
+            sendMessage #[jsonrpc: "2.0" id: null error: #[code: (neg 32700) message: "Parse error"]]
+        ]
+    ]
+    set state "buffer" buffer
+    set state "expected" expected
+]
+
+drainInput: function [state][
+    ; Bound read-ahead so a busy client cannot starve queued work.
+    loop 1..8 'batch [
+        if or? state\eof not? inputReady state\descriptor [break]
+        readInput state
+    ]
+]
+
+inputState: function [][
+    descriptor: append (to.as: :cint :binary 0) (append (to.as: :i16 :binary 1) (to.as: :i16 :binary 0))
+    #[descriptor: descriptor chunk: to :binary (array.of: 8192 0)
+      buffer: to :binary [] expected: null eof: false queue: [] pending: #[]]
+]

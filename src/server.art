@@ -228,55 +228,39 @@ dispatch: function [message][
         ][
             set response "error" #[code: errorCode message: errorMessage]
         ]
-        sendMessage response
+        return response
     ]
+    null
 ]
 
-buffer: to :binary []
-chunk: to :binary (array.of: 8192 0)
-expected: null
+transport: inputState
 while [true][
-    count: readBytes 0 chunk 8192
-    if count =< 0 [exit 0]
-    buffer: append buffer take chunk count
-    processing: true
-    while [processing][
-        if null? expected [
-            header: to :string take buffer 8192
-            boundary: index header "\r\n\r\n"
-            switch null? boundary [
-                if (size buffer) >= 8192 [exit 1]
-                processing: false
-            ][
-                lengths: match (take header boundary) {/(?im)^Content-Length:[ \t]*([0-9]+)\r?$/}
-                if empty? lengths [exit 1]
-                digits: match first lengths {/[0-9]+/}
-                if (size first digits) > 8 [exit 1]
-                expected: to :integer first digits
-                if expected > 16777216 [exit 1]
-                buffer: dropBytes buffer (boundary + 4)
-            ]
-        ]
-        if processing [
-            switch (size buffer) < expected [
-                processing: false
-            ][
-                payload: to :string take buffer expected
-                buffer: dropBytes buffer expected
-                expected: null
-                message: null
-                failure: try [message: read.json append padding payload]
-                switch null? failure [
-                    if dictionary? message [
-                        dispatchError: try [dispatch message]
-                        if and? not? null? dispatchError in? "id" keys message [
-                            sendMessage #[jsonrpc: "2.0" id: message\id error: #[code: (neg 32603) message: "Internal error"]]
-                        ]
-                    ]
-                ][
-                    sendMessage #[jsonrpc: "2.0" id: null error: #[code: (neg 32700) message: "Parse error"]]
-                ]
-            ]
-        ]
+    if empty? transport\queue [
+        if transport\eof [exit 0]
+        readInput transport
     ]
+    drainInput transport
+    if empty? transport\queue [continue]
+    message: first transport\queue
+    set transport "queue" drop transport\queue 1
+
+    if not? key? message "id" [
+        discard try [dispatch message]
+        continue
+    ]
+    id: message\id
+    key: requestKey id
+    response: null
+    if not? get transport\pending key [
+        failure: try [response: dispatch message]
+        if not? null? failure [
+            response: #[jsonrpc: "2.0" id: id error: #[code: (neg 32603) message: "Internal error"]]
+        ]
+        drainInput transport
+    ]
+    if get transport\pending key [
+        response: #[jsonrpc: "2.0" id: id error: #[code: (neg 32800) message: "Request cancelled"]]
+    ]
+    set transport "pending" remove.key transport\pending key
+    sendMessage response
 ]

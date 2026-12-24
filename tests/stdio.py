@@ -216,6 +216,18 @@ def main():
             ]
         ),
         change("untitled:arity-user", 2, edit(1, 21, 1, 21, " 3")),
+        {"method": "$/cancelRequest", "params": {"id": 99}},
+        {"id": 41, "method": "textDocument/documentSymbol", "params": {
+            "textDocument": {"uri": "untitled:outline"},
+        }},
+        {"id": "41", "method": "textDocument/documentSymbol", "params": {
+            "textDocument": {"uri": "untitled:outline"},
+        }},
+        {"method": "$/cancelRequest", "params": {"id": 41}},
+        {"method": "$/cancelRequest", "params": {"id": 41}},
+        {"id": 99, "method": "textDocument/documentSymbol", "params": {
+            "textDocument": {"uri": "untitled:outline"},
+        }},
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -229,9 +241,13 @@ def main():
     assert not completed.stderr, completed.stderr.decode()
     replies = {}
     published = []
+    cancelled = []
     for message in decode(completed.stdout):
         if message.get("method") == "textDocument/publishDiagnostics":
             published.append(message["params"])
+            continue
+        if message.get("error", {}).get("code") == -32800:
+            cancelled.append(message["id"])
             continue
         if message["id"] == 24:
             assert message["error"]["code"] == -32602, message
@@ -358,6 +374,8 @@ def main():
     updated_arity = next(event for event in published
                          if event["uri"] == "untitled:arity-user" and event["version"] == 2)
     assert updated_arity["diagnostics"] == []
+    assert cancelled == [41], cancelled
+    assert replies["41"] == outline and replies[99] == outline
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

@@ -2,6 +2,10 @@
 
 ArtSP is an Arturo language server. This development version targets Arturo 0.11.1 on Linux. Add the package's `bin` directory to PATH and launch `artsp --stdio` from your editor's LSP configuration. The companion VS Code client also accepts an absolute launcher path in the machine setting `arturo.languageServer.executable`.
 
+The server supports request cancellation before dispatch and before sending a
+reply. Analysis already running inside a handler finishes before the server can
+discard its result.
+
 The server currently supports versioned incremental document synchronization, runtime built-in hover and completion, and basic source-label and built-in attribute completion. Signature help uses the
 installed runtime’s argument names for built-ins and declared parameters for
 named functions in the same document. It handles nested prefix calls and block
@@ -24,8 +28,8 @@ to the current document version. The source analyzer uses Arturo's parser on gua
 From this directory, run `python3 tests/stdio.py` with Arturo 0.11.1 available.
 The smoke test verifies initialization, hover, attribute and local completion,
 UTF-16 incremental edits, stale version handling, built-in and user-defined signature help, scoped definitions,
-same-document rename and references, document symbols, live diagnostics, and
-shutdown over stdio.
+same-document rename and references, document symbols, live diagnostics,
+request cancellation, and shutdown over stdio.
 
 ### Test ArtSP in VS Code
 
