@@ -36,9 +36,10 @@ dispatch: function [message][
     params: switch in? "params" keys message [get message "params"][null]
     result: null
     errorCode: null
+    errorMessage: "Method not found"
     case method [
         "initialize" -> do [
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "shutdown" -> do [stopped: true]
         "exit" -> do [exit switch stopped [0][1]]
@@ -108,6 +109,45 @@ dispatch: function [message][
                 ]
             ]
         ]
+        "textDocument/prepareRename" -> do [
+            uri: params\textDocument\uri
+            if in? uri keys documents [
+                source: get documents uri
+                cursor: positionIndex source params\position
+                if integer? cursor [
+                    target: occurrenceAt (sourceOccurrences source) cursor
+                    if dictionary? target [
+                        result: #[range: occurrenceRange source target placeholder: target\name]
+                    ]
+                ]
+            ]
+        ]
+        "textDocument/rename" -> do [
+            uri: params\textDocument\uri
+            if in? uri keys documents [
+                source: get documents uri
+                cursor: positionIndex source params\position
+                if integer? cursor [
+                    occurrences: sourceOccurrences source
+                    target: occurrenceAt occurrences cursor
+                    if dictionary? target [
+                        newName: params\newName
+                        errorMessage: renameConflict source target newName catalog occurrences
+                        switch null? errorMessage [
+                            edits: []
+                            loop occurrences 'entry [
+                                if entry\binding = target\binding [
+                                    append 'edits #[range: occurrenceRange source entry newText: newName]
+                                ]
+                            ]
+                            changes: #[]
+                            set changes uri edits
+                            result: #[changes: changes]
+                        ][errorCode: neg 32602]
+                    ]
+                ]
+            ]
+        ]
         "textDocument/hover" -> do [
             uri: params\textDocument\uri
             if in? uri keys documents [
@@ -135,7 +175,7 @@ dispatch: function [message][
         switch null? errorCode [
             set response "result" result
         ][
-            set response "error" #[code: errorCode message: "Method not found"]
+            set response "error" #[code: errorCode message: errorMessage]
         ]
         sendMessage response
     ]

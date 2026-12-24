@@ -64,3 +64,8 @@ documentPosition: function [source offset][
     ]
     #[line: row character: units]
 ]
+
+occurrenceRange: function [source occurrence][
+    #[start: documentPosition source occurrence\start
+      end: documentPosition source (occurrence\start + size occurrence\name)]
+]

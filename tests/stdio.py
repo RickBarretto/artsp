@@ -96,6 +96,17 @@ def main():
                            "price: 100\nprint price", [(19, 1, 11)]),
         *document_requests("textDocument/hover", "untitled:local-hover",
                            "price: 100\nprint price\nunknown", [(20, 1, 8), (21, 2, 2)]),
+        *document_requests("textDocument/prepareRename", "untitled:rename",
+                           "price: 100\nshow: function [price][print price]\nprint price",
+                           [(22, 2, 7)]),
+        {"id": 23, "method": "textDocument/rename", "params": {
+            "textDocument": {"uri": "untitled:rename"},
+            "position": {"line": 2, "character": 7}, "newName": "amount",
+        }},
+        {"id": 24, "method": "textDocument/rename", "params": {
+            "textDocument": {"uri": "untitled:rename"},
+            "position": {"line": 2, "character": 7}, "newName": "show",
+        }},
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -109,6 +120,10 @@ def main():
     assert not completed.stderr, completed.stderr.decode()
     replies = {}
     for message in decode(completed.stdout):
+        if message["id"] == 24:
+            assert message["error"]["code"] == -32602, message
+            replies[24] = message["error"]
+            continue
         assert "error" not in message, message
         replies[message["id"]] = message["result"]
     assert replies[1]["capabilities"]["hoverProvider"]
@@ -143,6 +158,12 @@ def main():
         "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 5}},
     }
     assert replies[20] is None and replies[21] is None
+    assert replies[22]["placeholder"] == "price"
+    edits = replies[23]["changes"]["untitled:rename"]
+    assert [(edit["range"]["start"], edit["newText"]) for edit in edits] == [
+        ({"line": 0, "character": 0}, "amount"), ({"line": 2, "character": 6}, "amount"),
+    ], edits
+    assert "already occurs" in replies[24]["message"]
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

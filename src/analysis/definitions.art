@@ -29,20 +29,20 @@ isDefinitionName: function [text][
     not? empty? match text {/^[A-Za-z_][A-Za-z0-9_?!-]*$/}
 ]
 
-sourceDefinition: function [source cursor][
-    if (size source) > 65536 [return null]
+sourceOccurrences: function [source][
+    if (size source) > 65536 [return []]
     tokens: definitionTokens source
     ends: blockEnds tokens
     count: size tokens
     top: #[bindings: #[] limit: count]
     scopes: @[top]
+    occurrences: []
     index: 0
     while [index < count][
         scope: last scopes
         token: get tokens index
         text: first token
         span: last token
-        if (first span) > cursor [return null]
         if index = scope\limit [
             scopes: take scopes ((size scopes) - 1)
             inc 'index
@@ -55,8 +55,9 @@ sourceDefinition: function [source cursor][
         labels: match text {/^[A-Za-z_][A-Za-z0-9_?!-]*:$/}
         if not? empty? labels [
             name: take text ((size text) - 1)
-            set scope\bindings name #[start: first span length: size name]
-            if cursor =< last span [return get scope\bindings name]
+            offset: first span
+            set scope\bindings name offset
+            append 'occurrences #[name: name start: offset binding: offset]
 
             if (index + 2) < count [
                 operator: first get tokens (index + 1)
@@ -72,11 +73,9 @@ sourceDefinition: function [source cursor][
                             parameterName: first entry
                             if isDefinitionName parameterName [
                                 parameterSpan: last entry
-                                location: #[start: first parameterSpan length: size parameterName]
-                                set bindings parameterName location
-                                if and? cursor >= first parameterSpan cursor =< last parameterSpan [
-                                    return location
-                                ]
+                                offset: first parameterSpan
+                                set bindings parameterName offset
+                                append 'occurrences #[name: parameterName start: offset binding: offset]
                             ]
                             inc 'parameter
                         ]
@@ -88,15 +87,51 @@ sourceDefinition: function [source cursor][
                 ]
             ]
         ]
-        if and? (cursor =< (1 + last span)) isDefinitionName text [
+        if isDefinitionName text [
             loop reverse scopes 'candidate [
                 if in? text keys candidate\bindings [
-                    return get candidate\bindings text
+                    append 'occurrences #[name: text start: first span binding: get candidate\bindings text]
+                    break
                 ]
             ]
-            return null
         ]
         inc 'index
+    ]
+    occurrences
+]
+
+occurrenceAt: function [occurrences cursor][
+    loop occurrences 'entry [
+        if entry\start > cursor [break]
+        if cursor =< (entry\start + size entry\name) [return entry]
+    ]
+    null
+]
+
+sourceDefinition: function [source cursor][
+    target: occurrenceAt (sourceOccurrences source) cursor
+    if null? target [return null]
+    #[start: target\binding length: size target\name]
+]
+
+renameConflict: function [source target newName catalog occurrences][
+    if not? isDefinitionName newName [return "Enter a valid Arturo name."]
+    if newName = target\name [return null]
+    if in? newName keys catalog [return "This name is an Arturo built-in."]
+    label: append newName ":"
+    originalLabel: append target\name ":"
+    literalName: append "'" target\name
+    pathPrefix: append target\name "\\"
+    known: map occurrences 'entry [entry\start]
+    loop definitionTokens source 'token [
+        text: first token
+        if in? text @[newName label] [return "This name already occurs in the document."]
+        if or? text = literalName (take text size pathPrefix) = pathPrefix [
+            return "This name is also used as a literal or a path."
+        ]
+        if and? in? text @[target\name originalLabel] not? in? (first last token) known [
+            return "ArtSP cannot resolve every occurrence of this name."
+        ]
     ]
     null
 ]

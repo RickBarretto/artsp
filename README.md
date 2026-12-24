@@ -6,14 +6,15 @@ The server currently supports versioned incremental document synchronization, ru
 installed runtime’s argument names for built-in prefix calls, including nested
 calls and block arguments. Go to Definition resolves same-document labels,
 named functions, and function parameters, including parameters that shadow an
-outer variable. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
+outer variable. Rename Symbol edits the declaration and resolved references in
+the same document. It rejects name collisions and ambiguous occurrences. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
 
 ## Testing
 
 From this directory, run `python3 tests/stdio.py` with Arturo 0.11.1 available.
 The smoke test verifies initialization, hover, attribute and local completion,
 UTF-16 incremental edits, stale version handling, built-in signature help, scoped definitions,
-and shutdown over stdio.
+same-document rename, and shutdown over stdio.
 
 ### Test ArtSP in VS Code
 
@@ -30,7 +31,8 @@ host.
    `memoize`, `import`, and `export`. Add `price: 100` and trigger completion on
    the next line to check for `price`. Type `replace "Hello world" "world" `
    with a trailing space to see `replacement` highlighted in signature help.
-   Press **F12** on `price` in `print price` to jump to `price: 100`.
+   Press **F12** on `price` in `print price` to jump to `price: 100`. Press
+   **F2** on the same reference and enter `amount` to rename both occurrences.
 
 If you launch with `code --extensionDevelopmentPath="$(pwd)"` instead, run it
 from `extension/` and set the executable in the Development Host's User
