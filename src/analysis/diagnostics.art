@@ -47,8 +47,8 @@ sourceDiagnostics: function [source catalog][
         span: last entry
         start: first span
         finish: 1 + last span
-        if in? token ["[" "("][
-            closer: switch token = "[" ["]"][")"]
+        if or? blockStart? token token = "(" [
+            closer: switch blockStart? token ["]"][")"]
             append 'pending #[start: start end: finish closer: closer]
         ]
         if in? token ["]" ")"][

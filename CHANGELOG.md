@@ -1,6 +1,18 @@
 Changelog
 =========
 
+## Unreleased
+
+- ArtSP treats `«` strings and nested curly strings as text. Brackets inside
+  them no longer produce delimiter errors or hide later declarations.
+- Go to Definition and Rename Symbol resolve references inside common
+  executable blocks such as `loop` and `if`.
+- Outline shows object types, methods, and named functions with attributes.
+- Hover shows signatures for local functions. Completion filters by the
+  typed prefix, includes symbol kinds and built-in docs, and offers attributes
+  after `function [x].`. Dictionary and type literals each count as one
+  argument in signature help.
+
 ## v0.1.0 — December 24, 2026
 
 The first ArtSP preview brings completion, navigation, and live feedback to

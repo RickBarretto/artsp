@@ -1,37 +1,31 @@
-; Match bounds are inclusive Arturo string indices, including on Unicode text.
 definitionTokens: function [source][
-    result: match.full source {/;[^\r\n]*|"(?:\\.|[^"\\\r\n])*"?|\x7b[^\x7d]*\x7d?|---[\s\S]*?(?:---|$)|'(?:\\.|[^'\\\r\n])'|'[A-Za-z_][A-Za-z0-9_?!-]*|[:.][A-Za-z_][A-Za-z0-9_?!-]*:?|[A-Za-z_][A-Za-z0-9_?!-]*(?:\\[A-Za-z_0-9?!-]+)+:?|[A-Za-z_][A-Za-z0-9_?!-]*:?|[^\s,]/}
-    result\matches
-]
-
-blockEnds: function [tokens][
-    openings: []
-    ends: #[]
-    index: 0
-    loop tokens 'token [
-        text: first token
-        if text = "[" [append 'openings index]
-        if and? text = "]" not? empty? openings [
-            set ends (to :string last openings) index
-            openings: take openings ((size openings) - 1)
-        ]
-        inc 'index
-    ]
-    ends
-]
-
-nextBlockEnd: function [ends index fallback][
-    key: to :string index
-    switch in? key keys ends [get ends key][fallback]
+    select (sourceTokens source) 'entry [not? lineBreakToken? first entry]
 ]
 
 isDefinitionName: function [text][
     not? empty? match text {/^[A-Za-z_][A-Za-z0-9_?!-]*$/}
 ]
 
+functionShape: function [tokens ends operatorIndex][
+    count: size tokens
+    if operatorIndex >= count [return null]
+    operator: first get tokens operatorIndex
+    if not? in? operator ["function" "$" "method"] [return null]
+    parametersStart: afterAttributes tokens ends (operatorIndex + 1)
+    if parametersStart >= count [return null]
+    if "[" <> first get tokens parametersStart [return null]
+    parametersEnd: nextBlockEnd ends parametersStart count
+    bodyStart: afterAttributes tokens ends (parametersEnd + 1)
+    if bodyStart >= count [return null]
+    if "[" <> first get tokens bodyStart [return null]
+    #[parametersStart: parametersStart parametersEnd: parametersEnd
+      bodyStart: bodyStart bodyEnd: nextBlockEnd ends bodyStart count
+      kind: switch operator = "method" [6][12]]
+]
+
 sourceIndex: function [source][
     if (size source) > 65536 [return #[occurrences: [] functions: #[] declarations: []]]
-    tokens: definitionTokens source
+    tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
     ends: blockEnds tokens
     count: size tokens
     top: #[bindings: #[] limit: count owner: null]
@@ -39,6 +33,7 @@ sourceIndex: function [source][
     occurrences: []
     functions: #[]
     declarations: []
+    executable: #[]
     index: 0
     while [index < count][
         scope: last scopes
@@ -50,62 +45,85 @@ sourceIndex: function [source][
             inc 'index
             continue
         ]
-        if text = "[" [
-            index: 1 + nextBlockEnd ends index count
+        if blockStart? text [
+            switch or? text = "@[" key? executable (to :string index) [
+                inc 'index
+            ][index: 1 + nextBlockEnd ends index count]
             continue
         ]
+
+        if and? text = "define" not? key? scope\bindings text [
+            typeIndex: afterAttributes tokens ends (index + 1)
+            prototype: typeIndex + 1
+            if prototype < count [
+                typeToken: get tokens typeIndex
+                typeName: first typeToken
+                if and? (prefix? typeName ":") "[" = first get tokens prototype [
+                    typeSpan: last typeToken
+                    start: 1 + first typeSpan
+                    limit: nextBlockEnd ends prototype count
+                    finish: switch limit < count [1 + last last get tokens limit][size source]
+                    append 'declarations #[name: slice typeName 1 ((size typeName) - 1) kind: 5 start: start
+                                           end: finish parent: scope\owner]
+                    append 'scopes @[#[bindings: #[] limit: limit owner: start]]
+                    index: prototype + 1
+                    continue
+                ]
+            ]
+        ]
+
         labels: match text {/^[A-Za-z_][A-Za-z0-9_?!-]*:$/}
         if not? empty? labels [
             name: take text ((size text) - 1)
-            offset: first span
-            set scope\bindings name offset
-            append 'occurrences #[name: name start: offset binding: offset]
+            declarationStart: first span
+            shape: functionShape tokens ends (index + 1)
+            known: key? scope\bindings name
+            binding: switch and? known null? shape [get scope\bindings name][declarationStart]
+            set scope\bindings name binding
+            append 'occurrences #[name: name start: declarationStart binding: binding]
 
-            if (index + 2) < count [
-                operator: first get tokens (index + 1)
-                parameterStart: index + 2
-                if and? in? operator ["function" "$"] "[" = first get tokens parameterStart [
-                    parameterEnd: nextBlockEnd ends parameterStart count
-                    bodyStart: parameterEnd + 1
-                    if and? bodyStart < count "[" = first get tokens bodyStart [
-                        bindings: #[]
-                        parameters: []
-                        parameter: parameterStart + 1
-                        while [parameter < parameterEnd][
-                            entry: get tokens parameter
-                            parameterName: first entry
-                            if isDefinitionName parameterName [
-                                append 'parameters parameterName
-                                parameterSpan: last entry
-                                offset: first parameterSpan
-                                set bindings parameterName offset
-                                append 'occurrences #[name: parameterName start: offset binding: offset]
-                            ]
-                            inc 'parameter
-                        ]
-                        set functions (to :string first span) parameters
-                        bodyEnd: nextBlockEnd ends bodyStart count
-                        finish: switch bodyEnd < count [1 + last last get tokens bodyEnd][size source]
-                        declarationStart: first span
-                        append 'declarations #[name: name kind: 12 start: declarationStart
-                                               end: finish parent: scope\owner]
-                        append 'scopes @[#[bindings: bindings limit: bodyEnd owner: declarationStart]]
-                        index: bodyStart + 1
-                        continue
+            if dictionary? shape [
+                bindings: #[]
+                parameters: []
+                display: @[name]
+                parameter: shape\parametersStart + 1
+                while [parameter < shape\parametersEnd][
+                    entry: get tokens parameter
+                    parameterName: first entry
+                    if isDefinitionName parameterName [
+                        append 'parameters parameterName
+                        append 'display parameterName
+                        offset: first last entry
+                        set bindings parameterName offset
+                        append 'occurrences #[name: parameterName start: offset binding: offset]
                     ]
+                    if prefix? parameterName ":" [append 'display parameterName]
+                    inc 'parameter
                 ]
+                set functions (to :string declarationStart) #[parameters: parameters label: join.with: " " display]
+                finish: switch shape\bodyEnd < count [1 + last last get tokens shape\bodyEnd][size source]
+                append 'declarations #[name: name kind: shape\kind start: declarationStart
+                                       end: finish parent: scope\owner]
+                append 'scopes @[#[bindings: bindings limit: shape\bodyEnd owner: declarationStart]]
+                index: shape\bodyStart + 1
+                continue
             ]
-            if null? scope\owner [
-                append 'declarations #[name: name kind: 13 start: first span
+            if and? not? known null? scope\owner [
+                append 'declarations #[name: name kind: 13 start: declarationStart
                                        end: (1 + last span) parent: null]
             ]
         ]
         if isDefinitionName text [
+            resolved: false
             loop reverse scopes 'candidate [
-                if in? text keys candidate\bindings [
+                if key? candidate\bindings text [
                     append 'occurrences #[name: text start: first span binding: get candidate\bindings text]
+                    resolved: true
                     break
                 ]
+            ]
+            if and? not? resolved key? flowArguments text [
+                markFlowBlocks tokens ends executable (index + 1) get flowArguments text
             ]
         ]
         inc 'index

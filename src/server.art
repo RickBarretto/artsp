@@ -1,11 +1,13 @@
 builtinNames: keys symbols
 import ./{analysis/source.art}!
+import ./{analysis/expressions.art}!
 import ./{analysis/definitions.art}!
 import ./{analysis/signatures.art}!
 import ./{analysis/diagnostics.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
 import ./{providers/code-actions.art}!
+import ./{providers/completion.art}!
 import ./{providers/document-symbols.art}!
 
 catalog: buildBuiltinIndex builtinNames
@@ -86,24 +88,12 @@ dispatch: function [message][
                           params: #[uri: params\textDocument\uri diagnostics: []]]
         ]
         "textDocument/completion" -> do [
-            source: get documents params\textDocument\uri
-            line: documentLine source params\position
-            before: take line cursorColumn line params\position
-            attributes: match before {/[A-Za-z_][A-Za-z0-9_?!-]*\.[A-Za-z0-9_?!-]*$/}
+            uri: params\textDocument\uri
             result: []
-            switch empty? attributes [
-                model: analyze source
-                names: unique append (keys model\declarations) (keys catalog)
-                loop names 'name [append 'result #[label: name]]
-            ][
-                fragments: split.by: "." first attributes
-                owner: first fragments
-                if in? owner keys catalog [
-                    metadata: get catalog owner
-                    if in? "attrs" keys metadata [
-                        loop keys metadata\attrs 'name [append 'result #[label: name]]
-                    ]
-                ]
+            if key? documents uri [
+                source: get documents uri
+                cursor: positionIndex source params\position
+                if integer? cursor [result: sourceCompletion source cursor catalog]
             ]
         ]
         "textDocument/signatureHelp" -> do [
@@ -203,17 +193,30 @@ dispatch: function [message][
             uri: params\textDocument\uri
             if in? uri keys documents [
                 source: get documents uri
-                line: documentLine source params\position
-                column: cursorColumn line params\position
-                left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
-                right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
-                word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
-                if in? word keys catalog [
-                    metadata: get catalog word
-                    if in? "description" keys metadata [
-                        description: get metadata "description"
-                        if string? description [
-                            result: #[contents: #[kind: "plaintext" value: description]]
+                cursor: positionIndex source params\position
+                if integer? cursor [
+                    model: sourceIndex source
+                    target: occurrenceAt model\occurrences cursor
+                    switch dictionary? target [
+                        binding: to :string target\binding
+                        if key? model\functions binding [
+                            metadata: get model\functions binding
+                            result: #[contents: #[kind: "plaintext" value: metadata\label]]
+                        ]
+                    ][
+                        line: documentLine source params\position
+                        column: cursorColumn line params\position
+                        left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
+                        right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
+                        word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
+                        if key? catalog word [
+                            metadata: get catalog word
+                            if key? metadata "description" [
+                                description: get metadata "description"
+                                if string? description [
+                                    result: #[contents: #[kind: "plaintext" value: description]]
+                                ]
+                            ]
                         ]
                     ]
                 ]

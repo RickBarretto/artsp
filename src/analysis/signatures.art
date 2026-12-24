@@ -11,8 +11,7 @@ scanPrefixCalls: function [before catalog model][
     loop model\occurrences 'entry [
         set references (to :string entry\start) (to :string entry\binding)
     ]
-    lexed: match.full before {/;[^\r\n]*|"(?:\\.|[^"\\\r\n])*"?|\x7b[^\x7d]*\x7d?|[A-Za-z_][A-Za-z0-9_?!-]*:?|'[A-Za-z_][A-Za-z0-9_?!-]*|\.[A-Za-z_][A-Za-z0-9_?!-]*:?|[0-9]+(?:\.[0-9]+)?|\r\n|\r|\n|[^\s,]/}
-    tokens: lexed\matches
+    tokens: sourceTokens before
     calls: []
     containers: []
     recent: null
@@ -37,7 +36,7 @@ scanPrefixCalls: function [before catalog model][
             reliable: true
         ]
         lineBreak: false
-        if in? token ["[" "("][
+        if or? blockStart? token token = "(" [
             append 'containers @[#[calls: calls opener: token executable: executable reliable: reliable]]
             executable: and? executable token = "("
             calls: []
@@ -79,7 +78,8 @@ scanPrefixCalls: function [before catalog model][
         switch in? offset keys references [
             binding: get references offset
             if key? model\functions binding [
-                parameters: get model\functions binding
+                metadata: get model\functions binding
+                parameters: metadata\parameters
             ]
         ][
             if key? catalog token [
