@@ -107,6 +107,16 @@ def main():
             "textDocument": {"uri": "untitled:rename"},
             "position": {"line": 2, "character": 7}, "newName": "show",
         }},
+        *(
+            {"id": request, "method": "textDocument/references", "params": {
+                "textDocument": {"uri": "untitled:rename"},
+                "position": {"line": line, "character": column},
+                "context": {"includeDeclaration": include_declaration},
+            }}
+            for request, line, column, include_declaration in [
+                (25, 2, 7, True), (26, 2, 7, False), (27, 1, 18, True), (28, 2, 1, True),
+            ]
+        ),
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -164,6 +174,17 @@ def main():
         ({"line": 0, "character": 0}, "amount"), ({"line": 2, "character": 6}, "amount"),
     ], edits
     assert "already occurs" in replies[24]["message"]
+    assert replies[1]["capabilities"]["referencesProvider"]
+    for request, starts in [
+        (25, [(0, 0), (2, 6)]), (26, [(2, 6)]), (27, [(1, 16), (1, 29)]), (28, []),
+    ]:
+        assert replies[request] == [
+            {"uri": "untitled:rename", "range": {
+                "start": {"line": line, "character": column},
+                "end": {"line": line, "character": column + 5},
+            }}
+            for line, column in starts
+        ], (request, replies[request])
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

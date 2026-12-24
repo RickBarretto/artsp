@@ -39,7 +39,7 @@ dispatch: function [message][
     errorMessage: "Method not found"
     case method [
         "initialize" -> do [
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true referencesProvider: true renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "shutdown" -> do [stopped: true]
         "exit" -> do [exit switch stopped [0][1]]
@@ -105,6 +105,26 @@ dispatch: function [message][
                         start: documentPosition source declaration\start
                         end: documentPosition source (declaration\start + declaration\length)
                         result: #[uri: uri range: #[start: start end: end]]
+                    ]
+                ]
+            ]
+        ]
+        "textDocument/references" -> do [
+            uri: params\textDocument\uri
+            result: []
+            if in? uri keys documents [
+                source: get documents uri
+                cursor: positionIndex source params\position
+                if integer? cursor [
+                    occurrences: sourceOccurrences source
+                    target: occurrenceAt occurrences cursor
+                    if dictionary? target [
+                        includeDeclaration: params\context\includeDeclaration
+                        loop occurrences 'entry [
+                            if and? entry\binding = target\binding or? includeDeclaration entry\start <> entry\binding [
+                                append 'result #[uri: uri range: occurrenceRange source entry]
+                            ]
+                        ]
                     ]
                 ]
             ]
