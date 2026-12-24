@@ -117,6 +117,27 @@ def main():
                 (25, 2, 7, True), (26, 2, 7, False), (27, 1, 18, True), (28, 2, 1, True),
             ]
         ),
+        *document_requests(
+            "textDocument/signatureHelp", "untitled:user-signatures",
+            "calculate: function [price :integer quantity][price * quantity]\n"
+            "calculate 100 \n"
+            "print calculate 100 ",
+            [(29, 1, len("calculate 100 ")), (30, 2, len("print calculate 100 "))],
+        ),
+        *document_requests(
+            "textDocument/signatureHelp", "untitled:shadow-signature",
+            "outer: function [][\n"
+            "    append: function [item][item]\n"
+            "    append \n"
+            "]\n"
+            "append [] ",
+            [(31, 2, len("    append ")), (32, 4, len("append [] "))],
+        ),
+        *document_requests(
+            "textDocument/signatureHelp", "untitled:value-shadow",
+            "append: 7\nappend ",
+            [(33, 1, len("append "))],
+        ),
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -185,6 +206,14 @@ def main():
             }}
             for line, column in starts
         ], (request, replies[request])
+    for request, label, active in [
+        (29, "calculate price quantity", 1), (30, "calculate price quantity", 1),
+        (31, "append item", 0), (32, "append collection value", 1),
+    ]:
+        signature = replies[request]
+        assert signature["signatures"][0]["label"] == label, signature
+        assert signature["activeParameter"] == active, signature
+    assert replies[33] is None
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

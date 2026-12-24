@@ -3,8 +3,9 @@
 ArtSP is an Arturo language server. This development version targets Arturo 0.11.1 on Linux. Add the package's `bin` directory to PATH and launch `artsp --stdio` from your editor's LSP configuration. The companion VS Code client also accepts an absolute launcher path in the machine setting `arturo.languageServer.executable`.
 
 The server currently supports versioned incremental document synchronization, runtime built-in hover and completion, and basic source-label and built-in attribute completion. Signature help uses the
-installed runtime’s argument names for built-in prefix calls, including nested
-calls and block arguments. Go to Definition resolves same-document labels,
+installed runtime’s argument names for built-ins and declared parameters for
+named functions in the same document. It handles nested prefix calls and block
+arguments. Go to Definition resolves same-document labels,
 named functions, and function parameters, including parameters that shadow an
 outer variable. Rename Symbol edits the declaration and resolved references in
 the same document. It rejects name collisions and ambiguous occurrences.
@@ -14,7 +15,7 @@ Find All References lists occurrences of the selected binding in the open docume
 
 From this directory, run `python3 tests/stdio.py` with Arturo 0.11.1 available.
 The smoke test verifies initialization, hover, attribute and local completion,
-UTF-16 incremental edits, stale version handling, built-in signature help, scoped definitions,
+UTF-16 incremental edits, stale version handling, built-in and user-defined signature help, scoped definitions,
 same-document rename and references, and shutdown over stdio.
 
 ### Test ArtSP in VS Code
@@ -32,6 +33,8 @@ host.
    `memoize`, `import`, and `export`. Add `price: 100` and trigger completion on
    the next line to check for `price`. Type `replace "Hello world" "world" `
    with a trailing space to see `replacement` highlighted in signature help.
+   Define `calculate: function [price :integer quantity][price * quantity]`
+   and type `calculate 100` followed by a space to highlight `quantity`.
    Press **F12** on `price` in `print price` to jump to `price: 100`. Press
    **Shift+F12** to list both occurrences, or press **F2** and enter `amount`
    to rename them.

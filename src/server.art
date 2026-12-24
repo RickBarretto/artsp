@@ -1,7 +1,7 @@
 builtinNames: keys symbols
 import ./{analysis/source.art}!
-import ./{analysis/signatures.art}!
 import ./{analysis/definitions.art}!
+import ./{analysis/signatures.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
 
@@ -91,7 +91,7 @@ dispatch: function [message][
             if in? uri keys documents [
                 source: get documents uri
                 cursor: positionIndex source params\position
-                if integer? cursor [result: builtinSignature source cursor catalog]
+                if integer? cursor [result: sourceSignature source cursor catalog]
             ]
         ]
         "textDocument/definition" -> do [

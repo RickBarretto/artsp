@@ -29,14 +29,15 @@ isDefinitionName: function [text][
     not? empty? match text {/^[A-Za-z_][A-Za-z0-9_?!-]*$/}
 ]
 
-sourceOccurrences: function [source][
-    if (size source) > 65536 [return []]
+sourceIndex: function [source][
+    if (size source) > 65536 [return #[occurrences: [] functions: #[]]]
     tokens: definitionTokens source
     ends: blockEnds tokens
     count: size tokens
     top: #[bindings: #[] limit: count]
     scopes: @[top]
     occurrences: []
+    functions: #[]
     index: 0
     while [index < count][
         scope: last scopes
@@ -67,11 +68,13 @@ sourceOccurrences: function [source][
                     bodyStart: parameterEnd + 1
                     if and? bodyStart < count "[" = first get tokens bodyStart [
                         bindings: #[]
+                        parameters: []
                         parameter: parameterStart + 1
                         while [parameter < parameterEnd][
                             entry: get tokens parameter
                             parameterName: first entry
                             if isDefinitionName parameterName [
+                                append 'parameters parameterName
                                 parameterSpan: last entry
                                 offset: first parameterSpan
                                 set bindings parameterName offset
@@ -79,6 +82,7 @@ sourceOccurrences: function [source][
                             ]
                             inc 'parameter
                         ]
+                        set functions (to :string first span) parameters
                         bodyEnd: nextBlockEnd ends bodyStart count
                         append 'scopes @[#[bindings: bindings limit: bodyEnd]]
                         index: bodyStart + 1
@@ -97,7 +101,12 @@ sourceOccurrences: function [source][
         ]
         inc 'index
     ]
-    occurrences
+    #[occurrences: occurrences functions: functions]
+]
+
+sourceOccurrences: function [source][
+    model: sourceIndex source
+    model\occurrences
 ]
 
 occurrenceAt: function [occurrences cursor][

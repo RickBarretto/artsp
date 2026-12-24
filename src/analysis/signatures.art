@@ -1,14 +1,22 @@
 ; Track pending prefix calls while treating a completed block as one argument.
-builtinSignature: function [source cursor catalog][
+sourceSignature: function [source cursor catalog][
     if cursor > 65536 [return null]
     before: take source cursor
     builtinNames: keys catalog
-    tokens: match before {/;[^\r\n]*|"(?:\\.|[^"\\\r\n])*"?|\x7b[^\x7d]*\x7d?|[A-Za-z_][A-Za-z0-9_?!-]*:?|'[A-Za-z_][A-Za-z0-9_?!-]*|\.[A-Za-z_][A-Za-z0-9_?!-]*:?|[0-9]+(?:\.[0-9]+)?|\r\n|\r|\n|[^\s,]/}
+    model: sourceIndex source
+    references: #[]
+    loop model\occurrences 'entry [
+        set references (to :string entry\start) (to :string entry\binding)
+    ]
+    lexed: match.full before {/;[^\r\n]*|"(?:\\.|[^"\\\r\n])*"?|\x7b[^\x7d]*\x7d?|[A-Za-z_][A-Za-z0-9_?!-]*:?|'[A-Za-z_][A-Za-z0-9_?!-]*|\.[A-Za-z_][A-Za-z0-9_?!-]*:?|[0-9]+(?:\.[0-9]+)?|\r\n|\r|\n|[^\s,]/}
+    tokens: lexed\matches
     calls: []
     containers: []
     recent: null
     pendingAttribute: false
-    loop tokens 'token [
+    loop tokens 'entry [
+        token: first entry
+        span: last entry
         initial: first token
         if or? initial = ';' or? initial = '\r' initial = '\n' [continue]
         if in? token ["[" "("][
@@ -36,16 +44,23 @@ builtinSignature: function [source cursor catalog][
             recent: null
             continue
         ]
-        if in? token builtinNames [
-            metadata: get catalog token
-            if in? "args" keys metadata [
-                parameters: keys metadata\args
-                if not? empty? parameters [
-                    append 'calls #[name: token parameters: parameters next: 0]
-                    recent: null
-                    continue
-                ]
+        parameters: []
+        offset: to :string first span
+        switch in? offset keys references [
+            binding: get references offset
+            if in? binding keys model\functions [
+                parameters: get model\functions binding
             ]
+        ][
+            if in? token builtinNames [
+                metadata: get catalog token
+                if in? "args" keys metadata [parameters: keys metadata\args]
+            ]
+        ]
+        if not? empty? parameters [
+            append 'calls #[name: token parameters: parameters next: 0]
+            recent: null
+            continue
         ]
         recent: switch empty? calls [null][
             active: last calls
@@ -62,7 +77,7 @@ builtinSignature: function [source cursor catalog][
         ]
     ]
     if not? empty? tokens [
-        if (first last tokens) = ';' [return null]
+        if (first first last tokens) = ';' [return null]
     ]
     trailingSpace: not? empty? match before {/\s$/}
     active: switch and? not? trailingSpace dictionary? recent [recent][
