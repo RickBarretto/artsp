@@ -30,14 +30,15 @@ isDefinitionName: function [text][
 ]
 
 sourceIndex: function [source][
-    if (size source) > 65536 [return #[occurrences: [] functions: #[]]]
+    if (size source) > 65536 [return #[occurrences: [] functions: #[] declarations: []]]
     tokens: definitionTokens source
     ends: blockEnds tokens
     count: size tokens
-    top: #[bindings: #[] limit: count]
+    top: #[bindings: #[] limit: count owner: null]
     scopes: @[top]
     occurrences: []
     functions: #[]
+    declarations: []
     index: 0
     while [index < count][
         scope: last scopes
@@ -84,11 +85,19 @@ sourceIndex: function [source][
                         ]
                         set functions (to :string first span) parameters
                         bodyEnd: nextBlockEnd ends bodyStart count
-                        append 'scopes @[#[bindings: bindings limit: bodyEnd]]
+                        finish: switch bodyEnd < count [1 + last last get tokens bodyEnd][size source]
+                        declarationStart: first span
+                        append 'declarations #[name: name kind: 12 start: declarationStart
+                                               end: finish parent: scope\owner]
+                        append 'scopes @[#[bindings: bindings limit: bodyEnd owner: declarationStart]]
                         index: bodyStart + 1
                         continue
                     ]
                 ]
+            ]
+            if null? scope\owner [
+                append 'declarations #[name: name kind: 13 start: first span
+                                       end: (1 + last span) parent: null]
             ]
         ]
         if isDefinitionName text [
@@ -101,7 +110,7 @@ sourceIndex: function [source][
         ]
         inc 'index
     ]
-    #[occurrences: occurrences functions: functions]
+    #[occurrences: occurrences functions: functions declarations: declarations]
 ]
 
 sourceOccurrences: function [source][

@@ -10,6 +10,8 @@ named functions, and function parameters, including parameters that shadow an
 outer variable. Rename Symbol edits the declaration and resolved references in
 the same document. It rejects name collisions and ambiguous occurrences.
 Find All References lists occurrences of the selected binding in the open document.
+Outline and Go to Symbol in Editor list top-level variables and named functions,
+with nested named functions grouped under their enclosing function.
 Live diagnostics mark unclosed and mismatched delimiters, warn about unknown
 attributes on top-level built-in calls, and hint at likely spelling mistakes
 in simple top-level assignments. A Quick Fix can apply a spelling suggestion
@@ -20,7 +22,8 @@ to the current document version. The source analyzer uses Arturo's parser on gua
 From this directory, run `python3 tests/stdio.py` with Arturo 0.11.1 available.
 The smoke test verifies initialization, hover, attribute and local completion,
 UTF-16 incremental edits, stale version handling, built-in and user-defined signature help, scoped definitions,
-same-document rename and references, live diagnostics, and shutdown over stdio.
+same-document rename and references, document symbols, live diagnostics, and
+shutdown over stdio.
 
 ### Test ArtSP in VS Code
 
@@ -62,3 +65,6 @@ Run **Developer: Reload Window** in the Development Host after changing the
 setting or rebuilding the client. If activation reports a missing
 `out/extension` module, compile the extension first. If **View → Output → ArtSP**
 shows `spawn artsp ENOENT`, check the launch configuration or executable setting.
+
+5. Open **Outline** or press **Ctrl+Shift+O** to browse the current document’s
+   variables and functions.

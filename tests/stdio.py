@@ -184,6 +184,23 @@ def main():
         typo_action(37, 2),
         change("untitled:quickfix", 3, edit(1, 7, 1, 12, "price")),
         typo_action(38, 3),
+        {"method": "textDocument/didOpen", "params": {"textDocument": {
+            "uri": "untitled:outline", "version": 1,
+            "text": 'print "🌍" price: 100\r\n'
+                    'calculate: function [quantity][\r\n'
+                    '    temporary: quantity\r\n'
+                    '    nested: function [item][item]\r\n'
+                    '    other: function [][1]\r\n'
+                    ']\r\n'
+                    '; comment: ignored\r\n'
+                    'result: calculate 3',
+        }}},
+        {"id": 39, "method": "textDocument/documentSymbol", "params": {
+            "textDocument": {"uri": "untitled:outline"},
+        }},
+        {"id": 40, "method": "textDocument/documentSymbol", "params": {
+            "textDocument": {"uri": "untitled:unopened"},
+        }},
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -296,6 +313,20 @@ def main():
             "edits": [{"range": typo_action(request, version)["params"]["range"], "newText": "price"}],
         }]
     assert all(replies[request] == [] for request in (35, 36, 38))
+    assert replies[1]["capabilities"]["documentSymbolProvider"]
+    outline = replies[39]
+    assert [(item["name"], item["kind"]) for item in outline] == [
+        ("price", 13), ("calculate", 12), ("result", 13),
+    ], outline
+    assert outline[0]["selectionRange"] == {
+        "start": {"line": 0, "character": 11}, "end": {"line": 0, "character": 16},
+    }
+    assert outline[1]["range"]["end"] == {"line": 5, "character": 1}
+    assert [(item["name"], item["kind"]) for item in outline[1]["children"]] == [
+        ("nested", 12), ("other", 12),
+    ]
+    assert outline[1]["children"][0]["selectionRange"]["start"] == {"line": 3, "character": 4}
+    assert replies[40] == []
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

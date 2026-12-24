@@ -6,6 +6,7 @@ import ./{analysis/signatures.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
 import ./{providers/code-actions.art}!
+import ./{providers/document-symbols.art}!
 
 catalog: buildBuiltinIndex builtinNames
 documents: #[]
@@ -54,7 +55,7 @@ dispatch: function [message][
     errorMessage: "Method not found"
     case method [
         "initialize" -> do [
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true documentSymbolProvider: true referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "shutdown" -> do [stopped: true]
         "exit" -> do [exit switch stopped [0][1]]
@@ -127,6 +128,10 @@ dispatch: function [message][
                     ]
                 ]
             ]
+        ]
+        "textDocument/documentSymbol" -> do [
+            uri: params\textDocument\uri
+            result: switch key? documents uri [documentSymbols get documents uri][[]]
         ]
         "textDocument/references" -> do [
             uri: params\textDocument\uri

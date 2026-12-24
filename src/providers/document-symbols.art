@@ -1,0 +1,19 @@
+documentSymbols: function [source][
+    model: sourceIndex source
+    roots: []
+    byOffset: #[]
+    loop model\declarations 'declaration [
+        selection: occurrenceRange source declaration
+        range: #[start: selection\start end: documentPosition source declaration\end]
+        symbol: #[name: declaration\name kind: declaration\kind range: range
+                  selectionRange: selection children: []]
+        set byOffset (to :string declaration\start) symbol
+        switch null? declaration\parent [
+            append 'roots symbol
+        ][
+            parent: get byOffset to :string declaration\parent
+            set parent "children" append parent\children @[symbol]
+        ]
+    ]
+    roots
+]
