@@ -46,6 +46,19 @@ def document_requests(method, uri, text, positions):
     ]
 
 
+def typo_action(request, version, only="quickfix"):
+    span = {"start": {"line": 1, "character": 7}, "end": {"line": 1, "character": 12}}
+    return {"id": request, "method": "textDocument/codeAction", "params": {
+        "textDocument": {"uri": "untitled:quickfix"},
+        "range": span,
+        "context": {"only": [only], "diagnostics": [{
+            "range": span, "code": "possible-typo", "source": "ArtSP", "severity": 4,
+            "message": "Possibly undefined symbol: prcie. Did you mean price?",
+            "data": {"version": version},
+        }]},
+    }}
+
+
 def main():
     launcher = Path(__file__).resolve().parents[1] / "bin" / "artsp"
     document = {"uri": "untitled:smoke", "version": 1, "text": 'price: 100\r\n\r\nappend "🌍" "!"\r\nfunction.'}
@@ -161,6 +174,16 @@ def main():
                 ("untitled:typo-before-line", "\nprint total"), ("untitled:unknown-call", " 2"),
             ]
         ),
+        {"method": "textDocument/didOpen", "params": {"textDocument": {
+            "uri": "untitled:quickfix", "version": 1, "text": "price: 100\ntotal: prcie",
+        }}},
+        typo_action(34, 1),
+        typo_action(35, 1, "refactor"),
+        change("untitled:quickfix", 2, edit(0, 9, 0, 10, "1")),
+        typo_action(36, 1),
+        typo_action(37, 2),
+        change("untitled:quickfix", 3, edit(1, 7, 1, 12, "price")),
+        typo_action(38, 3),
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -263,6 +286,16 @@ def main():
         assert "Did you mean price?" in event["diagnostics"][0]["message"]
     unknown_call = next(event for event in published if event["uri"] == "untitled:unknown-call")
     assert unknown_call["diagnostics"] == []
+    assert replies[1]["capabilities"]["codeActionProvider"]["codeActionKinds"] == ["quickfix"]
+    for request, version in [(34, 1), (37, 2)]:
+        action, = replies[request]
+        assert action["kind"] == "quickfix"
+        assert action["title"] == "Replace `prcie` with `price`"
+        assert action["edit"]["documentChanges"] == [{
+            "textDocument": {"uri": "untitled:quickfix", "version": version},
+            "edits": [{"range": typo_action(request, version)["params"]["range"], "newText": "price"}],
+        }]
+    assert all(replies[request] == [] for request in (35, 36, 38))
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

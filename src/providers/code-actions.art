@@ -1,0 +1,34 @@
+typoActions: function [uri version source params catalog][
+    context: params\context
+    if key? context "only" [
+        if not? in? "quickfix" context\only [return []]
+    ]
+    selectionStart: positionIndex source params\range\start
+    selectionEnd: positionIndex source params\range\end
+    if or? null? selectionStart null? selectionEnd [return []]
+    actions: []
+    issues: sourceDiagnostics source catalog
+    loop context\diagnostics 'diagnostic [
+        if not? key? diagnostic "code" [continue]
+        if diagnostic\code <> "possible-typo" [continue]
+        if key? diagnostic "data" [
+            if diagnostic\data\version <> version [continue]
+        ]
+        start: positionIndex source diagnostic\range\start
+        end: positionIndex source diagnostic\range\end
+        if or? null? start null? end [continue]
+        if or? selectionStart > end selectionEnd < start [continue]
+        loop issues 'issue [
+            if issue\code <> "possible-typo" [continue]
+            if or? issue\start <> start issue\end <> end [continue]
+            if issue\message <> diagnostic\message [continue]
+            title: join @["Replace `" issue\name "` with `" issue\replacement "`"]
+            edit: #[range: diagnostic\range newText: issue\replacement]
+            change: #[textDocument: #[uri: uri version: version] edits: @[edit]]
+            append 'actions #[title: title kind: "quickfix" isPreferred: true
+                              diagnostics: @[diagnostic] edit: #[documentChanges: @[change]]]
+            break
+        ]
+    ]
+    actions
+]

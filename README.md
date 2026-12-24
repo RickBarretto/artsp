@@ -12,7 +12,8 @@ the same document. It rejects name collisions and ambiguous occurrences.
 Find All References lists occurrences of the selected binding in the open document.
 Live diagnostics mark unclosed and mismatched delimiters, warn about unknown
 attributes on top-level built-in calls, and hint at likely spelling mistakes
-in simple top-level assignments. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
+in simple top-level assignments. A Quick Fix can apply a spelling suggestion
+to the current document version. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
 
 ## Testing
 
@@ -43,7 +44,8 @@ host.
    to rename them.
 4. Type `print [` and check **Problems** for the open delimiter. Add `]` to
    clear it. With `price: 100` on the previous line, `total: prcie * 2`
-   should suggest `price`.
+   should suggest `price`. Put the cursor on `prcie`, press **Ctrl+.**, and
+   choose **Replace `prcie` with `price`**.
 
 If you launch with `code --extensionDevelopmentPath="$(pwd)"` instead, run it
 from `extension/` and set the executable in the Development Host's User

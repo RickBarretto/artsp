@@ -5,6 +5,7 @@ import ./{analysis/diagnostics.art}!
 import ./{analysis/signatures.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
+import ./{providers/code-actions.art}!
 
 catalog: buildBuiltinIndex builtinNames
 documents: #[]
@@ -34,8 +35,10 @@ publishDiagnostics: function [uri version source][
     diagnostics: []
     loop (sourceDiagnostics source catalog) 'issue [
         range: #[start: documentPosition source issue\start end: documentPosition source issue\end]
-        append 'diagnostics #[range: range severity: issue\severity code: issue\code
-                              source: "ArtSP" message: issue\message]
+        diagnostic: #[range: range severity: issue\severity code: issue\code
+                      source: "ArtSP" message: issue\message]
+        if issue\code = "possible-typo" [set diagnostic "data" #[version: version]]
+        append 'diagnostics diagnostic
     ]
     sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"
                   params: #[uri: uri version: version diagnostics: diagnostics]]
@@ -51,7 +54,7 @@ dispatch: function [message][
     errorMessage: "Method not found"
     case method [
         "initialize" -> do [
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true referencesProvider: true renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "shutdown" -> do [stopped: true]
         "exit" -> do [exit switch stopped [0][1]]
@@ -182,6 +185,13 @@ dispatch: function [message][
                         ][errorCode: neg 32602]
                     ]
                 ]
+            ]
+        ]
+        "textDocument/codeAction" -> do [
+            result: []
+            uri: params\textDocument\uri
+            if key? documents uri [
+                result: typoActions uri (get versions uri) (get documents uri) params catalog
             ]
         ]
         "textDocument/hover" -> do [

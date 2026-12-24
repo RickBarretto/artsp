@@ -75,6 +75,7 @@ sourceDiagnostics: function [source catalog][
                         ]
                         if (size candidates) = 1 [
                             append 'issues #[start: start end: finish severity: 4 code: "possible-typo"
+                                             name: token replacement: first candidates
                                              message: join @["Possibly undefined symbol: " token
                                                              ". Did you mean " first candidates "?"]]
                         ]
