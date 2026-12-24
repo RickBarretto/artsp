@@ -33,6 +33,19 @@ def change(uri, version, *edits):
     }}
 
 
+def signature_messages(uri, text, positions):
+    document = {"uri": uri, "version": 1, "text": text}
+    return [
+        {"method": "textDocument/didOpen", "params": {"textDocument": document}},
+        *(
+            {"id": request, "method": "textDocument/signatureHelp", "params": {
+                "textDocument": {"uri": uri}, "position": {"line": line, "character": column},
+            }}
+            for request, line, column in positions
+        ),
+    ]
+
+
 def main():
     launcher = Path(__file__).resolve().parents[1] / "bin" / "artsp"
     document = {"uri": "untitled:smoke", "version": 1, "text": 'price: 100\r\n\r\nappend "🌍" "!"\r\nfunction.'}
@@ -60,6 +73,13 @@ def main():
         {"id": 6, "method": "textDocument/completion", "params": {
             "textDocument": {"uri": document["uri"]}, "position": {"line": 1, "character": 0},
         }},
+        *signature_messages("untitled:signature", 'replace "🌍 world" "world" ', [(7, 0, 27)]),
+        *signature_messages("untitled:nested", "print add mul 2 3 4", [
+            (8, 0, len("print add mul 2 ")),
+            (9, 0, len("print add mul 2 3 ")),
+            (10, 0, len("print ")),
+        ]),
+        *signature_messages("untitled:block", "append [1 2] ", [(11, 0, 13)]),
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -83,6 +103,14 @@ def main():
     updated = {item["label"] for item in replies[6]}
     assert {"total", "amount"} <= updated
     assert not {"stale", "price", "discarded", "cost"} & updated
+    for request, function, active in [
+        (7, "replace", 2), (8, "mul", 1), (9, "add", 1), (10, "print", 0),
+        (11, "append", 1),
+    ]:
+        signature = replies[request]
+        assert signature["signatures"][0]["label"].split()[0] == function, signature
+        assert signature["activeParameter"] == active, signature
+    assert replies[7]["signatures"][0]["parameters"][2]["label"] == "replacement"
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 

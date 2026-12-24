@@ -1,5 +1,6 @@
 builtinNames: keys symbols
 import ./{analysis/source.art}!
+import ./{analysis/signatures.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
 
@@ -36,7 +37,7 @@ dispatch: function [message][
     errorCode: null
     case method [
         "initialize" -> do [
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "shutdown" -> do [stopped: true]
         "exit" -> do [exit switch stopped [0][1]]
@@ -81,6 +82,14 @@ dispatch: function [message][
                         loop keys metadata\attrs 'name [append 'result #[label: name]]
                     ]
                 ]
+            ]
+        ]
+        "textDocument/signatureHelp" -> do [
+            uri: params\textDocument\uri
+            if in? uri keys documents [
+                source: get documents uri
+                cursor: positionIndex source params\position
+                if integer? cursor [result: builtinSignature source cursor catalog]
             ]
         ]
         "textDocument/hover" -> do [

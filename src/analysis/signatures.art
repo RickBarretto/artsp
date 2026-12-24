@@ -1,0 +1,77 @@
+; Track pending prefix calls while treating a completed block as one argument.
+builtinSignature: function [source cursor catalog][
+    if cursor > 65536 [return null]
+    before: take source cursor
+    builtinNames: keys catalog
+    tokens: match before {/;[^\r\n]*|"(?:\\.|[^"\\\r\n])*"?|\x7b[^\x7d]*\x7d?|[A-Za-z_][A-Za-z0-9_?!-]*:?|'[A-Za-z_][A-Za-z0-9_?!-]*|\.[A-Za-z_][A-Za-z0-9_?!-]*:?|[0-9]+(?:\.[0-9]+)?|\r\n|\r|\n|[^\s,]/}
+    calls: []
+    containers: []
+    recent: null
+    pendingAttribute: false
+    loop tokens 'token [
+        initial: first token
+        if or? initial = ';' or? initial = '\r' initial = '\n' [continue]
+        if in? token ["[" "("][
+            append 'containers @[calls]
+            calls: []
+            pendingAttribute: false
+            recent: null
+            continue
+        ]
+        if in? token ["]" ")"][
+            if empty? containers [return null]
+            calls: last containers
+            containers: take containers ((size containers) - 1)
+        ]
+        if initial = '.' [
+            pendingAttribute: not? empty? match token {/:$/}
+            continue
+        ]
+        if pendingAttribute [
+            pendingAttribute: false
+            continue
+        ]
+        if or? (not? empty? match token {/:$/}) in? token ["|" "+" "-" "*" "/" "=" "\\"] [
+            calls: []
+            recent: null
+            continue
+        ]
+        if in? token builtinNames [
+            metadata: get catalog token
+            if in? "args" keys metadata [
+                parameters: keys metadata\args
+                if not? empty? parameters [
+                    append 'calls #[name: token parameters: parameters next: 0]
+                    recent: null
+                    continue
+                ]
+            ]
+        ]
+        recent: switch empty? calls [null][
+            active: last calls
+            #[name: active\name parameters: active\parameters next: active\next]
+        ]
+        while [not? empty? calls][
+            frame: last calls
+            calls: take calls ((size calls) - 1)
+            next: frame\next + 1
+            if next < size frame\parameters [
+                append 'calls #[name: frame\name parameters: frame\parameters next: next]
+                break
+            ]
+        ]
+    ]
+    if not? empty? tokens [
+        if (first last tokens) = ';' [return null]
+    ]
+    trailingSpace: not? empty? match before {/\s$/}
+    active: switch and? not? trailingSpace dictionary? recent [recent][
+        switch empty? calls [null][last calls]
+    ]
+    if null? active [return null]
+    label: join.with: " " append @[active\name] active\parameters
+    parameters: []
+    loop active\parameters 'name [append 'parameters #[label: name]]
+    signature: #[label: label parameters: parameters]
+    #[signatures: @[signature] activeSignature: 0 activeParameter: active\next]
+]
