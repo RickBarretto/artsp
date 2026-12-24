@@ -4,32 +4,82 @@ Changelog
 ## v0.1.0 — 2026-12-24
 
 The first ArtSP preview brings completion, navigation, and live feedback to
-Arturo files. It targets **Arturo 0.11.1 on Linux and WSL**.
+Arturo files. Use the examples below to try it in your editor.
 
-### Editing
+[Get started](#get-started) · [Explore a call](#explore-a-call) ·
+[Navigate a file](#navigate-a-file) · [Fix a typo](#fix-a-typo)
 
-- Hover over built-ins to read documentation from your installed Arturo
-  version. Type `function.` to complete attributes such as `inline` and
-  `memoize`.
-- See which argument to enter next in built-in and user-defined calls. For
-  example, signature help highlights `quantity` after `calculate 100 `.
-- Complete names declared in the file alongside Arturo built-ins.
+### Get started
 
-### Navigation
+> [!IMPORTANT]
+> This preview requires **Arturo 0.11.1** on Linux or WSL. For VS Code, use an
+> extension build with the ArtSP client. See the
+> [Development Host setup](docs/development.md#vs-code-smoke-test).
 
-- Jump to a definition, find references, or rename a symbol in the current
-  file. A function parameter and an outer variable with the same name stay
-  separate.
-- Browse top-level variables and named functions in Outline. Nested functions
-  appear under their enclosing function.
+From the ArtSP checkout, start the launcher:
 
-### Feedback while typing
+~~~~ sh
+./bin/artsp --stdio
+~~~~
 
-- See unclosed blocks, unknown built-in attributes, and likely missing
-  arguments in the editor.
-- If you type `total: prcie` after declaring `price`, ArtSP can suggest
-  `price`. Use **Quick Fix** to apply the correction.
+The server waits for editor messages on stdin. Press <kbd>Ctrl</kbd>+<kbd>C</kbd>
+to stop this check. In VS Code User settings, set
+`arturo.languageServer.executable` to your checkout’s launcher. In WSL, set it
+in **Remote Settings (JSON)**.
 
-Signature help covers prefix calls. See the [quick start](README.md#quick-start)
-to try ArtSP and the [roadmap](ROADMAP.md) for cross-file navigation, pipelines,
-and optional types.
+~~~~ json
+{
+  "arturo.languageServer.executable": "/absolute/path/to/artsp/bin/artsp"
+}
+~~~~
+
+### Explore a call
+
+Save this example as `calculate.art` and open it in your editor.
+
+~~~~ arturo
+calculate: function [price :integer quantity][
+    price * quantity
+]
+
+print calculate 100 3
+~~~~
+
+On a new line, type `calculate 100` followed by a space. Signature help
+highlights `quantity`. Type `function.` and press <kbd>Ctrl</kbd>+<kbd>Space</kbd>
+to see attributes such as `inline` and `memoize`.
+
+> [!TIP]
+> Try `append [1] 2` and hover over `append` to see its documentation from the
+> installed Arturo runtime.
+
+### Navigate a file
+
+Use the same example to try these VS Code commands.
+
+| Action | Shortcut | What to expect |
+| --- | --- | --- |
+| Go to Definition | <kbd>F12</kbd> | Jump from the call to the declaration of `calculate`. |
+| Find All References | <kbd>Shift</kbd>+<kbd>F12</kbd> | List the references to the selected binding. |
+| Rename Symbol | <kbd>F2</kbd> | Rename the declaration and its references in this file. |
+| Go to Symbol in Editor | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> | Browse variables and functions. Nested functions appear under their enclosing function in **Outline**. |
+
+### Fix a typo
+
+In a separate Arturo file, add:
+
+~~~~ arturo
+price: 100
+total: prcie
+~~~~
+
+Put the cursor on `prcie`, press <kbd>Ctrl</kbd>+<kbd>.</kbd>, and choose
+**Replace `prcie` with `price`**. The hint clears after the edit.
+
+You can also type `print [` to see an unclosed-delimiter diagnostic. Add
+`]` to clear it.
+
+> [!NOTE]
+> Navigation and rename stay within the current file, and signature help
+> covers prefix calls. See the [roadmap](ROADMAP.md) for cross-file analysis,
+> pipelines, and optional types.
