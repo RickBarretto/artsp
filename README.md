@@ -1,81 +1,124 @@
-# ArtSP
+<h1 align="center"><i>inspect <b>ArtSP</b></i></h1>
 
-ArtSP is an Arturo language server. This development version targets Arturo 0.11.1 on Linux. Add the package's `bin` directory to PATH and launch `artsp --stdio` from your editor's LSP configuration. The companion VS Code client also accepts an absolute launcher path in the machine setting `arturo.languageServer.executable`.
+<p align="center">
+    <i>Find your way through Arturo code.</i>
+    <br><br><br>
+    <img src="./docs/arturo-light-mode.png#gh-light-mode-only" alt="Arturo logo" width="20" />
+    <img src="./docs/arturo-dark-mode.png#gh-dark-mode-only" alt="Arturo logo" width="20" />
+    <br>
+    <b>~ CODE IS ART ~</b>
+    <br><br>
+</p>
 
-The server supports request cancellation before dispatch and before sending a
-reply. Analysis already running inside a handler finishes before the server can
-discard its result.
+<p align="center">
+    <a href="https://arturo-lang.io/"><img src="https://img.shields.io/badge/language-Arturo-000000?style=flat&amp;colorA=000000&amp;colorB=000000" alt="Language: Arturo" /></a>
+</p>
 
-The server currently supports versioned incremental document synchronization, runtime built-in hover and completion, and basic source-label and built-in attribute completion. Signature help uses the
-installed runtime’s argument names for built-ins and declared parameters for
-named functions in the same document. It handles nested prefix calls and block
-arguments. Go to Definition resolves same-document labels,
-named functions, and function parameters, including parameters that shadow an
-outer variable. Rename Symbol edits the declaration and resolved references in
-the same document. It rejects name collisions and ambiguous occurrences.
-Find All References lists occurrences of the selected binding in the open document.
-Outline and Go to Symbol in Editor list top-level variables and named functions,
-with nested named functions grouped under their enclosing function.
-Live diagnostics mark unclosed and mismatched delimiters, warn about unknown
-attributes on top-level built-in calls, and hint at likely spelling mistakes
-in simple top-level assignments. They also warn when a known prefix call
-is still missing an argument before a new top-level assignment or a closing
-parenthesis in a top-level expression. A Quick Fix can apply a spelling suggestion
-to the current document version. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
+ArtSP is a language server written in Arturo. Open this example in your
+editor and jump from the call to the definition of `calculate`.
 
-## Testing
+~~~~ arturo
+calculate: function [price :integer quantity][
+    price * quantity
+]
 
-From this directory, run `python3 tests/stdio.py` with Arturo 0.11.1 available.
-The smoke test verifies initialization, hover, attribute and local completion,
-UTF-16 incremental edits, stale version handling, built-in and user-defined signature help, scoped definitions,
-same-document rename and references, document symbols, live diagnostics,
-request cancellation, and shutdown over stdio.
+print calculate 100 3
+~~~~
 
-Run `python3 tests/recovery.py` to check fragmented frames, recovery after
-malformed JSON and incomplete source, and that the parser treats file names and
-URLs as source text. The test also opens a temporary workspace entrypoint with
-an import and checks that it never executes.
+> [!IMPORTANT]
+> The v0.1 preview targets **Arturo 0.11.1 on Linux**, including WSL. You need
+> an editor running ArtSP as a language server to use the navigation example.
 
-### Test ArtSP in VS Code
+[At a glance](#at-a-glance) · [Installation](#installation) ·
+[Quick start](#quick-start) · [Use from your editor](#use-from-your-editor) ·
+[Documentation](#documentation)
 
-Keep the `extension/` and `artsp/` checkouts next to each other. Install Arturo
-0.11.1 in the same Linux or WSL environment that runs the VS Code extension
-host.
 
-1. Open the `extension/` directory as the VS Code workspace. Run `npm ci` and
-   `npm run compile` from that directory.
-2. Press **F5** with the **Extension** launch configuration selected. It adds the
-   sibling `artsp/bin` directory to the Development Host's `PATH`.
-3. Open an Arturo file in the **Extension Development Host**. Hover over
-   `append`. Type `function.` and press **Ctrl+Space** to check for `inline`,
-   `memoize`, `import`, and `export`. Add `price: 100` and trigger completion on
-   the next line to check for `price`. Type `replace "Hello world" "world" `
-   with a trailing space to see `replacement` highlighted in signature help.
-   Define `calculate: function [price :integer quantity][price * quantity]`
-   and type `calculate 100` followed by a space to highlight `quantity`.
-   Press **F12** on `price` in `print price` to jump to `price: 100`. Press
-   **Shift+F12** to list both occurrences, or press **F2** and enter `amount`
-   to rename them.
-4. Type `print [` and check **Problems** for the open delimiter. Add `]` to
-   clear it. With `price: 100` on the previous line, `total: prcie * 2`
-   should suggest `price`. Put the cursor on `prcie`, press **Ctrl+.**, and
-   choose **Replace `prcie` with `price`**.
+At a glance
+-----------
 
-If you launch with `code --extensionDevelopmentPath="$(pwd)"` instead, run it
-from `extension/` and set the executable in the Development Host's User
-settings. In WSL, use **Preferences: Open Remote Settings (JSON)**. For a
-checkout at `/home/rickd/projects/libs/arturo/lsp`, the setting is:
+| When you want to… | ArtSP can… |
+| --- | --- |
+| See what a function accepts | Show built-in hover docs and highlight the active argument for built-in and user-defined prefix calls. |
+| Discover a name or attribute | Complete built-ins, source labels, and built-in attributes such as `function.memoize`. |
+| Move through a file | Jump to definitions, find references, rename a binding, and browse top-level variables and nested functions in the Outline. |
+| Catch a mistake | Flag unmatched delimiters, unknown built-in attributes, and missing arguments at clear call boundaries. Offer a Quick Fix for likely typos. |
 
-```json
+Built-in documentation comes from the installed Arturo runtime. ArtSP parses
+workspace text as data and leaves imports unevaluated.
+
+
+Installation
+------------
+
+ArtSP v0.1 is a local preview. From your ArtSP checkout, add the launcher to
+your shell's `PATH` for the current session.
+
+~~~~ sh
+export PATH="$(pwd)/bin:$PATH"
+artsp --stdio
+~~~~
+
+The launcher looks for Arturo on `PATH` and in `~/.arturo/bin`. Stop the
+terminal process with **Ctrl+C** once you’ve verified it starts. Your editor
+will start its own server.
+
+The [development guide](docs/development.md) covers building the companion
+VS Code extension from its checkout.
+
+
+Quick start
+-----------
+
+1. Configure your editor to start `artsp --stdio`.
+2. Save the opening example as `calculate.art` and open it in the editor.
+3. Put the cursor on `calculate` in `print calculate 100 3` and choose **Go to
+   Definition**. The editor should jump to the declaration on the first line.
+4. On a new line, type `calculate 100` followed by a space. Signature help
+   should highlight `quantity`.
+
+> [!TIP]
+> Try `total: prcie` below `price: 100`. Open **Quick Fix** on `prcie` to
+> replace it with `price`.
+
+
+Use from your editor
+-------------------
+
+### VS Code
+
+In User settings, point the Arturo extension at your launcher. In WSL, use
+**Preferences: Open Remote Settings (JSON)**.
+
+~~~~ json
 {
-  "arturo.languageServer.executable": "/home/rickd/projects/libs/arturo/lsp/artsp/bin/artsp"
+  "arturo.languageServer.executable": "/absolute/path/to/artsp/bin/artsp"
 }
-```
+~~~~
 
-Run **Developer: Reload Window** in the Development Host after changing the
-setting or rebuilding the client. If activation reports a missing
-`out/extension` module, compile the extension first. If **View → Output → ArtSP**
-shows `spawn artsp ENOENT`, check the launch configuration or executable setting.
+The client supports `art`, `art-test`, and `art-config` documents. Reload
+the window after changing the executable.
 
-5. Open **Outline** or press **Ctrl+Shift+O** to browse the current document’s
-   variables and functions.
+| Action | VS Code shortcut |
+| --- | --- |
+| Go to Definition | **F12** |
+| Find All References | **Shift+F12** |
+| Rename Symbol | **F2** |
+| Go to Symbol in Editor | **Ctrl+Shift+O** |
+| Quick Fix | **Ctrl+.** |
+
+### Other editors
+
+Set the LSP command to `["artsp", "--stdio"]` and associate it with Arturo
+documents. ArtSP uses UTF-16 positions and versioned incremental document
+updates.
+
+
+Documentation
+-------------
+
+- [Development and testing](docs/development.md) covers the stdio checks,
+  VS Code setup, and startup errors.
+- Navigation and rename work within the current document. Signature help
+  covers prefix calls. Cancellation can discard a reply after a handler
+  finishes.

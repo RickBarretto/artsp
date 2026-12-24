@@ -1,0 +1,69 @@
+Develop and test ArtSP
+======================
+
+Use Arturo 0.11.1 in the same Linux or WSL environment that runs the editor
+extension host.
+
+Server tests
+------------
+
+Run these commands from the ArtSP checkout.
+
+~~~~ sh
+python3 tests/stdio.py
+python3 tests/recovery.py
+~~~~
+
+The stdio test covers initialization, incremental UTF-16 edits, completion,
+hover, signature help, navigation, rename, document symbols, diagnostics,
+Quick Fix, cancellation, and shutdown. The recovery test checks fragmented
+messages, malformed JSON, incomplete source, and source-only parsing. It also
+opens a temporary workspace entrypoint and checks that its import does not write
+its marker file.
+
+VS Code smoke test
+------------------
+
+Keep the `extension/` and `artsp/` checkouts next to each other.
+
+1. Open `extension/` as the VS Code workspace and run:
+
+   ~~~~ sh
+   npm ci
+   npm run compile
+   ~~~~
+
+2. Select the **Extension** launch configuration and press **F5**. It adds
+   the sibling `artsp/bin` directory to the Development Host's `PATH`.
+3. Open an Arturo file in the Development Host. Hover over `append`, then
+   trigger completion after `function.` and check for `inline`, `memoize`,
+   `import`, and `export`.
+4. Run the [README example](../README.md#quick-start). Try Find All
+   References, Rename Symbol, and Outline in the same document.
+5. Type `print [` and check **Problems**. Add `]` to clear the diagnostic.
+   With `price: 100` above `total: prcie * 2`, choose the Quick Fix for
+   `prcie`.
+
+For a CLI launch, run this from `extension/`.
+
+~~~~ sh
+code --extensionDevelopmentPath="$(pwd)"
+~~~~
+
+Set `arturo.languageServer.executable` in User settings in the Development
+Host. In WSL, use **Preferences: Open Remote Settings (JSON)**. For the
+checkout used in this workspace, the setting is:
+
+~~~~ json
+{
+  "arturo.languageServer.executable": "/home/rickd/projects/libs/arturo/lsp/artsp/bin/artsp"
+}
+~~~~
+
+### Startup errors
+
+- If activation reports a missing `out/extension` module, run `npm run compile`.
+- If **View → Output → ArtSP** shows `spawn artsp ENOENT`, check the launch
+  configuration or the executable setting.
+- Run **Developer: Reload Window** after changing the executable or rebuilding
+  the client.
