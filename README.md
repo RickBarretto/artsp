@@ -53,7 +53,7 @@ workspace text as data and leaves imports unevaluated.
 Installation
 ------------
 
-ArtSP v0.1.0 is a preview. From your ArtSP checkout, add the launcher to
+ArtSP v0.1 is a preview. From your ArtSP checkout, add the launcher to
 your shell's `PATH` for the current session.
 
 ~~~~ sh
