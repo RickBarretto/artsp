@@ -1,0 +1,161 @@
+builtinNames: keys symbols
+import ./{analysis/source.art}!
+import ./{protocol/transport.art}!
+
+catalog: buildBuiltinIndex builtinNames
+documents: #[]
+versions: #[]
+stopped: false
+
+
+documentLine: function [source position][
+    lines: split.lines source
+    row: position\line
+    if or? row < 0 row >= size lines [return ""]
+    get lines row
+]
+
+cursorColumn: function [line position][
+    units: 0
+    column: 0
+    loop line 'letter [
+        if units >= position\character [break]
+        units: units + switch (to :integer letter) > 65535 [2][1]
+        inc 'column
+    ]
+    column
+]
+
+dispatch: function [message][
+    method: get message "method"
+    request: in? "id" keys message
+    id: switch request [get message "id"][null]
+    params: switch in? "params" keys message [get message "params"][null]
+    result: null
+    errorCode: null
+    case method [
+        "initialize" -> do [
+            result: #[capabilities: #[textDocumentSync: 1 completionProvider: #[triggerCharacters: ["."]] hoverProvider: true]]
+        ]
+        "shutdown" -> do [stopped: true]
+        "exit" -> do [exit switch stopped [0][1]]
+        "textDocument/didOpen" -> do [
+            doc: params\textDocument
+            set documents doc\uri doc\text
+            set versions doc\uri doc\version
+        ]
+        "textDocument/didChange" -> do [
+            doc: params\textDocument
+            if in? doc\uri keys versions [
+                previous: get versions doc\uri
+                if doc\version > previous [
+                    set documents doc\uri (last params\contentChanges)\text
+                    set versions doc\uri doc\version
+                ]
+            ]
+        ]
+        "textDocument/didClose" -> do [
+            remove.key 'documents params\textDocument\uri
+            remove.key 'versions params\textDocument\uri
+        ]
+        "textDocument/completion" -> do [
+            source: get documents params\textDocument\uri
+            line: documentLine source params\position
+            before: take line cursorColumn line params\position
+            attributes: match before {/[A-Za-z_][A-Za-z0-9_?!-]*\.[A-Za-z0-9_?!-]*$/}
+            result: []
+            switch empty? attributes [
+                model: analyze source padding
+                names: unique append (keys model\declarations) (keys catalog)
+                loop names 'name [append 'result #[label: name]]
+            ][
+                fragments: split.by: "." first attributes
+                owner: first fragments
+                if in? owner keys catalog [
+                    metadata: get catalog owner
+                    if in? "attrs" keys metadata [
+                        loop keys metadata\attrs 'name [append 'result #[label: name]]
+                    ]
+                ]
+            ]
+        ]
+        "textDocument/hover" -> do [
+            source: get documents params\textDocument\uri
+            if string? source [
+                line: documentLine source params\position
+                if string? line [
+                    column: cursorColumn line params\position
+                    left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
+                    right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
+                    word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
+                    metadata: get catalog word
+                    if dictionary? metadata [
+                        description: get metadata "description"
+                        if string? description [
+                            result: #[contents: #[kind: "plaintext" value: description]]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        any -> do [errorCode: neg 32601]
+    ]
+    if request [
+        response: #[jsonrpc: "2.0" id: id]
+        switch null? errorCode [
+            set response "result" result
+        ][
+            set response "error" #[code: errorCode message: "Method not found"]
+        ]
+        sendMessage response
+    ]
+]
+
+buffer: to :binary []
+chunk: to :binary (array.of: 8192 0)
+expected: null
+while [true][
+    count: readBytes 0 chunk 8192
+    if count =< 0 [exit 0]
+    buffer: append buffer take chunk count
+    processing: true
+    while [processing][
+        if null? expected [
+            header: to :string take buffer 8192
+            boundary: index header "\r\n\r\n"
+            switch null? boundary [
+                if (size buffer) >= 8192 [exit 1]
+                processing: false
+            ][
+                lengths: match (take header boundary) {/(?im)^Content-Length:[ \t]*([0-9]+)\r?$/}
+                if empty? lengths [exit 1]
+                digits: match first lengths {/[0-9]+/}
+                if (size first digits) > 8 [exit 1]
+                expected: to :integer first digits
+                if expected > 16777216 [exit 1]
+                buffer: dropBytes buffer (boundary + 4)
+            ]
+        ]
+        if processing [
+            switch (size buffer) < expected [
+                processing: false
+            ][
+                payload: to :string take buffer expected
+                buffer: dropBytes buffer expected
+                expected: null
+                message: null
+                failure: try [message: read.json append padding payload]
+                switch null? failure [
+                    if dictionary? message [
+                        dispatchError: try [dispatch message]
+                        if and? not? null? dispatchError in? "id" keys message [
+                            sendMessage #[jsonrpc: "2.0" id: message\id error: #[code: (neg 32603) message: "Internal error"]]
+                        ]
+                    ]
+                ][
+                    sendMessage #[jsonrpc: "2.0" id: null error: #[code: (neg 32700) message: "Parse error"]]
+                ]
+            ]
+        ]
+    ]
+]

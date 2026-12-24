@@ -1,0 +1,21 @@
+readBytes: foreign 'read [fd :cint buffer :binary length :csize] :i64
+writeBytes: foreign 'write [fd :cint buffer :binary length :csize] :i64
+
+padding: ""
+loop 1..4096 'index [padding: append padding " "]
+
+dropBytes: function [bytes count][
+    switch count >= size bytes [to :binary []][slice bytes count ((size bytes) - 1)]
+]
+
+sendMessage: function [message][
+    payload: write.json.compact message ø
+    bytes: to :binary payload
+    header: to :binary append (join @["Content-Length: " to :string size bytes]) "\r\n\r\n"
+    pending: append header bytes
+    while [not? empty? pending][
+        written: writeBytes 1 pending size pending
+        if written =< 0 [exit 1]
+        pending: dropBytes pending written
+    ]
+]

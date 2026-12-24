@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if [ "${1:-}" != "--stdio" ] || [ "$#" -ne 1 ]; then
+    printf '%s\n' 'Usage: artsp --stdio' >&2
+    exit 2
+fi
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+exec arturo --colorless "$root/cli.art" --stdio
