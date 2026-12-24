@@ -1,6 +1,7 @@
 builtinNames: keys symbols
 import ./{analysis/source.art}!
 import ./{analysis/definitions.art}!
+import ./{analysis/diagnostics.art}!
 import ./{analysis/signatures.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
@@ -29,6 +30,17 @@ cursorColumn: function [line position][
     column
 ]
 
+publishDiagnostics: function [uri version source][
+    diagnostics: []
+    loop (sourceDiagnostics source catalog) 'issue [
+        range: #[start: documentPosition source issue\start end: documentPosition source issue\end]
+        append 'diagnostics #[range: range severity: issue\severity code: issue\code
+                              source: "ArtSP" message: issue\message]
+    ]
+    sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"
+                  params: #[uri: uri version: version diagnostics: diagnostics]]
+]
+
 dispatch: function [message][
     method: get message "method"
     request: in? "id" keys message
@@ -47,6 +59,7 @@ dispatch: function [message][
             doc: params\textDocument
             set documents doc\uri doc\text
             set versions doc\uri doc\version
+            publishDiagnostics doc\uri doc\version doc\text
         ]
         "textDocument/didChange" -> do [
             doc: params\textDocument
@@ -57,6 +70,7 @@ dispatch: function [message][
                     if string? updated [
                         set documents doc\uri updated
                         set versions doc\uri doc\version
+                        publishDiagnostics doc\uri doc\version updated
                     ]
                 ]
             ]
@@ -64,6 +78,8 @@ dispatch: function [message][
         "textDocument/didClose" -> do [
             remove.key 'documents params\textDocument\uri
             remove.key 'versions params\textDocument\uri
+            sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"
+                          params: #[uri: params\textDocument\uri diagnostics: []]]
         ]
         "textDocument/completion" -> do [
             source: get documents params\textDocument\uri

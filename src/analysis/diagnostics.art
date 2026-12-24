@@ -1,0 +1,115 @@
+closeSpelling: function [name candidate][
+    if (size name) <> size candidate [return false]
+    differences: []
+    index: 0
+    loop name 'letter [
+        if letter <> get candidate index [append 'differences index]
+        if (size differences) > 2 [return false]
+        inc 'index
+    ]
+    if (size differences) = 1 [return true]
+    if (size differences) <> 2 [return false]
+    left: first differences
+    right: last differences
+    and? right = (left + 1) and? (get name left) = get candidate right (get name right) = get candidate left
+]
+
+; Syntax checks work from tokens so quoted data and comments are opaque.
+sourceDiagnostics: function [source catalog][
+    issues: []
+    if (size source) > 65536 [return issues]
+    tokens: definitionTokens source
+    model: sourceIndex source
+    bound: #[]
+    loop model\occurrences 'entry [
+        set bound (to :string entry\start) true
+    ]
+    pending: []
+    owner: null
+    expectedAttribute: null
+    declared: []
+    afterLabel: false
+    index: neg 1
+    loop tokens 'entry [
+        inc 'index
+        token: first entry
+        span: last entry
+        start: first span
+        finish: 1 + last span
+        if in? token ["[" "("][
+            closer: switch token = "[" ["]"][")"]
+            append 'pending #[start: start end: finish closer: closer]
+        ]
+        if in? token ["]" ")"][
+            switch empty? pending [
+                append 'issues #[start: start end: finish severity: 1 code: "unexpected-delimiter"
+                                 message: append "Unexpected closing delimiter " token]
+            ][
+                opener: last pending
+                pending: take pending ((size pending) - 1)
+                if token <> opener\closer [
+                    append 'issues #[start: start end: finish severity: 1 code: "mismatched-delimiter"
+                                     message: append "Expected " opener\closer]
+                ]
+            ]
+        ]
+
+        if and? empty? pending afterLabel [
+            if and? (size token) >= 4 isDefinitionName token [
+                if and? not? key? bound (to :string start) not? key? catalog token [
+                    if (index + 1) < size tokens [
+                        following: first get tokens (index + 1)
+                        if in? following ["+" "-" "*" "/"] [
+                            candidates: []
+                            loop declared 'name [
+                                if closeSpelling token name [append 'candidates name]
+                            ]
+                            if (size candidates) = 1 [
+                                append 'issues #[start: start end: finish severity: 4 code: "possible-typo"
+                                                 message: join @["Possibly undefined symbol: " token
+                                                                 ". Did you mean " first candidates "?"]]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        afterLabel: false
+        if empty? pending [
+            labels: match token {/^[A-Za-z_][A-Za-z0-9_?!-]*:$/}
+            if not? empty? labels [
+                name: take token ((size token) - 1)
+                if not? in? name declared [append 'declared name]
+                afterLabel: true
+            ]
+        ]
+
+        if and? (first token) = '.' string? owner [
+            if start = expectedAttribute [
+                attributes: match token {/[A-Za-z_][A-Za-z0-9_?!-]*/}
+                attribute: first attributes
+                info: get catalog owner
+                allowed: switch in? "attrs" keys info [keys info\attrs][[]]
+                if not? in? attribute allowed [
+                    append 'issues #[start: start end: finish severity: 2 code: "unknown-attribute"
+                                     message: join.with: " " @["Unknown attribute" attribute "on" owner]]
+                ]
+                expectedAttribute: finish
+                continue
+            ]
+        ]
+        owner: null
+        if and? empty? pending and? key? catalog token not? key? bound (to :string start) [
+            info: get catalog token
+            if info\type = :function [
+                owner: token
+                expectedAttribute: finish
+            ]
+        ]
+    ]
+    loop pending 'opener [
+        append 'issues #[start: opener\start end: opener\end severity: 1 code: "unclosed-delimiter"
+                         message: append "Unclosed delimiter. Expected " opener\closer]
+    ]
+    issues
+]

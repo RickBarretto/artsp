@@ -9,14 +9,17 @@ arguments. Go to Definition resolves same-document labels,
 named functions, and function parameters, including parameters that shadow an
 outer variable. Rename Symbol edits the declaration and resolved references in
 the same document. It rejects name collisions and ambiguous occurrences.
-Find All References lists occurrences of the selected binding in the open document. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
+Find All References lists occurrences of the selected binding in the open document.
+Live diagnostics mark unclosed and mismatched delimiters, warn about unknown
+attributes on top-level built-in calls, and hint at likely spelling mistakes
+in simple top-level assignments. The source analyzer uses Arturo's parser on guarded text and never executes parsed document data.
 
 ## Testing
 
 From this directory, run `python3 tests/stdio.py` with Arturo 0.11.1 available.
 The smoke test verifies initialization, hover, attribute and local completion,
 UTF-16 incremental edits, stale version handling, built-in and user-defined signature help, scoped definitions,
-same-document rename and references, and shutdown over stdio.
+same-document rename and references, live diagnostics, and shutdown over stdio.
 
 ### Test ArtSP in VS Code
 
@@ -38,6 +41,9 @@ host.
    Press **F12** on `price` in `print price` to jump to `price: 100`. Press
    **Shift+F12** to list both occurrences, or press **F2** and enter `amount`
    to rename them.
+4. Type `print [` and check **Problems** for the open delimiter. Add `]` to
+   clear it. With `price: 100` on the previous line, `total: prcie * 2`
+   should suggest `price`.
 
 If you launch with `code --extensionDevelopmentPath="$(pwd)"` instead, run it
 from `extension/` and set the executable in the Development Host's User

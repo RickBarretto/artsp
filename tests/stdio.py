@@ -138,6 +138,20 @@ def main():
             "append: 7\nappend ",
             [(33, 1, len("append "))],
         ),
+        {"method": "textDocument/didOpen", "params": {"textDocument": {
+            "uri": "untitled:diagnostics", "version": 1,
+            "text": 'print "[ )" ; [\nprice: 100\ntotal: prcie * 2\nprint.bogus [',
+        }}},
+        change("untitled:diagnostics", 2,
+               edit(2, 7, 2, 12, "price"),
+               edit(3, 5, 3, 11, ""),
+               edit(3, 7, 3, 7, "]")),
+        {"method": "textDocument/didClose", "params": {
+            "textDocument": {"uri": "untitled:diagnostics"},
+        }},
+        {"method": "textDocument/didOpen", "params": {"textDocument": {
+            "uri": "untitled:mismatch", "version": 1, "text": 'print [) ]',
+        }}},
         {"id": 4, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -150,7 +164,11 @@ def main():
     )
     assert not completed.stderr, completed.stderr.decode()
     replies = {}
+    published = []
     for message in decode(completed.stdout):
+        if message.get("method") == "textDocument/publishDiagnostics":
+            published.append(message["params"])
+            continue
         if message["id"] == 24:
             assert message["error"]["code"] == -32602, message
             replies[24] = message["error"]
@@ -214,6 +232,22 @@ def main():
         assert signature["signatures"][0]["label"] == label, signature
         assert signature["activeParameter"] == active, signature
     assert replies[33] is None
+    diagnostic_events = [event for event in published if event["uri"] == "untitled:diagnostics"]
+    assert len(diagnostic_events) == 3, diagnostic_events
+    initial, corrected, closed = diagnostic_events
+    assert initial["version"] == 1
+    diagnostics = {item["code"]: item for item in initial["diagnostics"]}
+    assert set(diagnostics) == {"unclosed-delimiter", "unknown-attribute", "possible-typo"}, diagnostics
+    assert diagnostics["unclosed-delimiter"]["range"]["start"] == {"line": 3, "character": 12}
+    assert diagnostics["unknown-attribute"]["severity"] == 2
+    assert diagnostics["possible-typo"]["severity"] == 4
+    assert "Did you mean price?" in diagnostics["possible-typo"]["message"]
+    assert corrected["version"] == 2 and corrected["diagnostics"] == []
+    assert closed["diagnostics"] == []
+    mismatched = next(event for event in published if event["uri"] == "untitled:mismatch")
+    assert [item["code"] for item in mismatched["diagnostics"]] == [
+        "mismatched-delimiter", "unexpected-delimiter",
+    ]
     assert replies[4] is None
     print("ArtSP stdio smoke test passed")
 
