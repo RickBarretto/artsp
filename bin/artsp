@@ -5,4 +5,12 @@ if [ "${1:-}" != "--stdio" ] || [ "$#" -ne 1 ]; then
     exit 2
 fi
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-exec arturo --colorless "$root/cli.art" --stdio
+if command -v arturo >/dev/null 2>&1; then
+    runtime=arturo
+elif [ -n "${HOME:-}" ] && [ -x "$HOME/.arturo/bin/arturo" ]; then
+    runtime="$HOME/.arturo/bin/arturo"
+else
+    printf '%s\n' 'ArtSP requires Arturo on PATH or in ~/.arturo/bin.' >&2
+    exit 127
+fi
+exec "$runtime" --colorless "$root/cli.art" --stdio
