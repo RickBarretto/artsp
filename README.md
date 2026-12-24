@@ -31,6 +31,11 @@ UTF-16 incremental edits, stale version handling, built-in and user-defined sign
 same-document rename and references, document symbols, live diagnostics,
 request cancellation, and shutdown over stdio.
 
+Run `python3 tests/recovery.py` to check fragmented frames, recovery after
+malformed JSON and incomplete source, and that the parser treats file names and
+URLs as source text. The test also opens a temporary workspace entrypoint with
+an import and checks that it never executes.
+
 ### Test ArtSP in VS Code
 
 Keep the `extension/` and `artsp/` checkouts next to each other. Install Arturo

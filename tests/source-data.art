@@ -1,0 +1,13 @@
+import ./{../src/analysis/source.art}!
+
+fileText: analyze "probe.art"
+ensure [block? fileText\native]
+ensure [(to :string first fileText\native) = "probe"]
+ensure [empty? fileText\declarations]
+
+urlText: analyze "http://127.0.0.1:1"
+ensure [block? urlText\native]
+ensure [(to :string first urlText\native) = "http"]
+
+nulText: analyze append "price: 5" to :string to :char 0
+ensure [null? nulText\native]

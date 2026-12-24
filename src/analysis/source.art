@@ -8,13 +8,17 @@ buildBuiltinIndex: function [names][
     catalog
 ]
 
-analyze: function [source guard][
+; Only trusted padding can reach the runtime's resource-aware parser.
+sourceGuard: ""
+loop 1..4096 'index [sourceGuard: append sourceGuard " "]
+
+analyze: function [source][
     native: null
     ; The fixed prefix cannot be a URL or a Linux path component.
-    if (size source) =< 65536 [
+    if and? (size source) =< 65536 not? in? (to :char 0) source [
         openings: match source {/[\[({]/}
         if (size openings) =< 128 [
-            discard try [native: parse join @["[;" guard "\n" source "\n]"]]
+            discard try [native: parse join @["[;" sourceGuard "\n" source "\n]"]]
         ]
     ]
     declarations: #[]

@@ -92,7 +92,7 @@ dispatch: function [message][
             attributes: match before {/[A-Za-z_][A-Za-z0-9_?!-]*\.[A-Za-z0-9_?!-]*$/}
             result: []
             switch empty? attributes [
-                model: analyze source padding
+                model: analyze source
                 names: unique append (keys model\declarations) (keys catalog)
                 loop names 'name [append 'result #[label: name]]
             ][
