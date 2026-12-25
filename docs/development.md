@@ -72,8 +72,12 @@ ArtSP reads the installed spec or `info.art` for the entry path. It indexes
 top-level declarations and methods exposed through explicit module exports.
 
 Hover over `"mimetypes"` or `{mimetypes}` in an import to see the installed
-version and a short description. ArtSP uses the README introduction when
-available, then source comments or the descriptor description. Press
+version and the installed README. ArtSP falls back to source comments or
+the descriptor description when there is no README. README filenames are
+matched without regard to case. ArtSP renders Markdown and shows plain-text
+documentation as text. Relative links open package files, and heading links
+jump to the corresponding line when the heading is found. The footer links
+to the README, changelog, license, and repository when available. Press
 <kbd>Ctrl</kbd> and click the import name to open the entry file.
 
 Package parts declared in `info.art` work the same way. For example, with

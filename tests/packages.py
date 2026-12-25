@@ -28,14 +28,29 @@ def package_import_navigation():
         uri = (workspace / "main.art").as_uri()
         readme_package = package(
             cache, "fixture", "2.0.0", ";; description: « Entry fallback.\nvalue: 1\n",
-            descriptor='provides: #[reporter: "src/reporter" formatter: {src/formatter/main}]\n',
+            descriptor='provides: #[reporter: "src/reporter" formatter: {src/formatter/main}]\n'
+                       'repository: "https://github.com/example/fixture"\n',
         )
         folder = readme_package.parent
-        (folder / "README.md").write_text(
+        readme = folder / "ReAdMe.MaRkDoWn"
+        readme.write_text(
             '<h1>Fixture</h1>\n\n[![Badge](https://example.invalid/badge.svg)](#)\n\n'
-            'Readme description for the package.\nContinued on the next line.\n\n## Examples\n',
+            'Readme description for the package.\nContinued on the next line.\n\n## Examples\n\n'
+            '```markdown\n![Preserve code](example.png)\n```\n\n## More\n\nComplete README.\n\n'
+            '[Guide](<docs/Guide Page.md#two-words>) and [Reference][quick] and [More](#more).\n'
+            '[Handbook](/docs/Guide%20Page.md) and [External](https://example.invalid/doc?v=1#section).\n'
+            '[quick]: docs/Guide%20Page.md#two-words "Guide"\n'
+            '[continued]:\n  docs/Guide%20Page.md#two-words\n'
+            '[Escape](../../../../../../external.md)\n',
             encoding="utf-8",
         )
+        guide = folder / "docs" / "Guide Page.md"
+        guide.parent.mkdir()
+        guide.write_text("# Guide\n\n## Two words\n", encoding="utf-8")
+        changelog = folder / "cHaNgElOg.MD"
+        changelog.write_text("# Changes\n", encoding="utf-8")
+        license_file = folder / "LiCeNsE"
+        license_file.write_text("Fixture license.\n", encoding="utf-8")
         reporter = folder / "src" / "reporter.art"
         reporter.parent.mkdir()
         reporter.write_text(";; description: « Render reports without changing results.\n"
@@ -44,11 +59,23 @@ def package_import_navigation():
         formatter.parent.mkdir()
         formatter.write_text("; Source fallback for formatting.\nformatReport: function [x][x]\n",
                              encoding="utf-8")
-        (formatter.parent / "README.md").write_text("# Formatter\n\nModule README description.\n",
+        (formatter.parent / "readme.md").write_text("# Formatter\n\nModule README description.\n",
                                                    encoding="utf-8")
 
         older = package(cache, "fixture", "1.0.0",
                         ";; description: « Description from the pinned entry.\nvalue: 1\n")
+        legacy = package(cache, "legacy", "1.0.0",
+                         ";; description: « Source fallback.\nvalue: 1\n")
+        (legacy.parent / "readme.md").write_text(
+            '<h1>Legacy</h1>\r\n\r\n'
+            '<div align="center">\r\n  <i>\r\n'
+            '    Legacy description for <a href="https://example.invalid">Arturo</a>\r\n'
+            '  </i>\r\n  <img src="https://example.invalid/logo.svg">\r\n</div>\r\n\r\n'
+            '## Installation\r\n\r\nRun the installer.\r\n',
+            encoding="utf-8",
+        )
+        plain = package(cache, "plain", "1.0.0", "value: 1\n")
+        (plain.parent / "ReadMe.RsT").write_text("Plain documentation\n===================\n", encoding="utf-8")
         descriptor_only = package(
             cache, "description", "1.0.0", "value: 1\n", descriptor='description: "Descriptor fallback."\n',
         )
@@ -57,19 +84,21 @@ def package_import_navigation():
         (descriptor_only.parent / "README.md").symlink_to(external)
 
         cases = [
-            ('import {fixture}!', readme_package, "Readme description for the package. Continued on the next line."),
-            ('import "fixture"!', readme_package, "Readme description for the package. Continued on the next line."),
+            ('import {fixture}!', readme_package, "Readme description for the package.\nContinued on the next line."),
+            ('import "fixture"!', readme_package, "Readme description for the package.\nContinued on the next line."),
             ('import.version:1.0.0 "fixture"!', older, "Description from the pinned entry."),
             ('import {fixture/reporter}!', reporter, "Render reports without changing results."),
             ('import "fixture/formatter"!', formatter, "Module README description."),
             ('import {description}!', descriptor_only, "Descriptor fallback."),
+            ('import {legacy}!', legacy, "## Installation\n\nRun the installer."),
+            ('import {plain}!', plain, "```text\nPlain documentation\n===================\n"),
             ('import {fixture/unlisted}!', None, None),
             ('import {fixture/../external}!', None, None),
             ('print "fixture"', None, None),
         ]
         messages = [opened(uri, "\n".join(source for source, _, _ in cases))]
         for line, (source, _, _) in enumerate(cases):
-            column = source.index("fixture" if "fixture" in source else "description")
+            column = source.index(next(name for name in ("fixture", "description", "legacy", "plain") if name in source))
             if "fixture/" in source:
                 column += len("fixture/")
             messages.extend([
@@ -89,10 +118,26 @@ def package_import_navigation():
                 assert hover is None and destination is None, (source, hover, destination)
                 continue
             assert hover["contents"]["kind"] == "markdown"
-            assert hover["contents"]["value"].endswith("\n\n" + description), hover
+            assert description in hover["contents"]["value"], hover
             assert hover["range"]["start"]["line"] == line
             assert hover["range"]["end"]["character"] == source.index("!")
             assert destination == location(target.as_uri(), 0, 0, 0), destination
+        readme_hover = results[10]["contents"]["value"]
+        assert "## Examples\n\n```markdown\n![Preserve code](example.png)\n```" in readme_hover
+        assert "## More\n\nComplete README." in readme_hover
+        assert "[Badge](<#>)" not in readme_hover
+        assert f"[Badge](<{readme.as_uri()}>)" in readme_hover
+        assert f"[Guide](<{guide.as_uri()}#L3>)" in readme_hover, readme_hover
+        assert f"[continued]: <{guide.as_uri()}#L3>" in readme_hover
+        assert f'[quick]: <{guide.as_uri()}#L3> "Guide"' in readme_hover
+        assert f"[Handbook](<{guide.as_uri()}>)" in readme_hover
+        assert f"[More](<{readme.as_uri()}#L14>)" in readme_hover
+        assert "[External](<https://example.invalid/doc?v=1#section>)" in readme_hover
+        assert "[Escape](" not in readme_hover
+        assert readme_hover.endswith(
+            f"\n\n---\n\n[Changelog](<{changelog.as_uri()}>) · [License](<{license_file.as_uri()}>) · "
+            f"[Repository](<https://github.com/example/fixture>) · [README](<{readme.as_uri()}>)"
+        ), readme_hover
         assert results[12]["contents"]["value"].startswith("`fixture` · `1.0.0`")
         assert results[13]["contents"]["value"].startswith("`fixture/reporter` · `2.0.0`")
 

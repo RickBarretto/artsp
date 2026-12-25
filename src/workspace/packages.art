@@ -84,12 +84,7 @@ installedPackageVersion: function [directory spec][
     if and? string? spec\version not? spec\minimum [
         return switch installedVersionDirectory? directory spec\version [spec\version][null]
     ]
-    fd: checkedLocalDescriptor directory
-    if null? fd [return null]
-    path: descriptorPath fd
-    entries: []
-    if directory? path [discard try [entries: list.relative path]]
-    discard closeLocal fd
+    entries: listLocalDirectory directory
 
     minimum: to :version switch string? spec\version [spec\version]["0.0.0"]
     acceptsPreview: and? string? spec\version [prereleasePackageVersion? spec\version]
