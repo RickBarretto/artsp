@@ -1,5 +1,7 @@
 packageVersionText?: function [text][
-    not? empty? match text {/^[0-9]{1,9}(?:\.[0-9]{1,9}){2}(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z/}
+    if (size text) > 128 [return false]
+    if not? empty? match text {/^[0-9]+(?:\.[0-9]+){2}-(?:[A-Za-z0-9-]+\.)*[0-9]{19,}(?=[.+]|\z)/} [return false]
+    not? empty? match text {/^[0-9]{1,9}(?:\.[0-9]{1,9}){2}(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z/}
 ]
 
 packageLiteral: function [text][
@@ -54,14 +56,31 @@ packageImports: function [source cursor][
         name: packageLiteral first token
         if not? string? name [continue]
         if empty? match name {/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\z/} [continue]
-        append 'imports #[name: name version: versionText minimum: minimum]
+        finish: 1 + last last token
+        if and? prefix? (first token) "'" suffix? (first token) "!" [dec 'finish]
+        append 'imports #[name: name version: versionText minimum: minimum
+                          start: first last token end: finish]
         if (size imports) >= 32 [break]
     ]
     imports
 ]
 
+installedVersionDirectory?: function [directory version][
+    fd: checkedLocalDescriptor join @[directory "/" version]
+    if null? fd [return false]
+    present: directory? descriptorPath fd
+    discard closeLocal fd
+    present
+]
+
+prereleasePackageVersion?: function [version][
+    not? empty? match version {/^[0-9]+(?:\.[0-9]+){2}-/}
+]
+
 installedPackageVersion: function [directory spec][
-    if and? string? spec\version not? spec\minimum [return spec\version]
+    if and? string? spec\version not? spec\minimum [
+        return switch installedVersionDirectory? directory spec\version [spec\version][null]
+    ]
     fd: checkedLocalDescriptor directory
     if null? fd [return null]
     path: descriptorPath fd
@@ -70,14 +89,15 @@ installedPackageVersion: function [directory spec][
     discard closeLocal fd
 
     minimum: to :version switch string? spec\version [spec\version]["0.0.0"]
-    acceptsPreview: and? string? spec\version [in? "-" spec\version]
+    acceptsPreview: and? string? spec\version [prereleasePackageVersion? spec\version]
     preferred: null
     preview: null
     loop entries 'entry [
         if not? packageVersionText? entry [continue]
+        if not? installedVersionDirectory? directory entry [continue]
         version: to :version entry
         if version < minimum [continue]
-        if and? not? acceptsPreview in? "-" entry [
+        if and? not? acceptsPreview prereleasePackageVersion? entry [
             if or? null? preview [version > to :version preview] [preview: entry]
             continue
         ]
@@ -114,8 +134,12 @@ packageEntry: function [descriptor][
     entryPath
 ]
 
+packageCacheDirectory: function [packageRoot name][
+    join @[packageRoot "/cache/" name]
+]
+
 packageSourcePath: function [packageRoot spec][
-    directory: join @[packageRoot "/cache/" spec\name]
+    directory: packageCacheDirectory packageRoot spec\name
     version: installedPackageVersion directory spec
     if null? version [return null]
     folder: join @[directory "/" version "/"]
@@ -196,18 +220,47 @@ packageDeclarations: function [source][
     declarations
 ]
 
-installedPackageDefinition: function [source sourceUri cursor name roots documents packageRoot][
-    if null? packageRoot [return null]
+workspacePackageImports: function [source sourceUri cursor roots documents][
     sourcePath: localFilePath sourceUri
-    if null? sourcePath [return null]
-    if empty? select roots 'root [containsPath root sourcePath] [return null]
+    if null? sourcePath [return []]
+    if empty? select roots 'root [containsPath root sourcePath] [return []]
     directory: first match sourcePath {/^.*\//}
-    seen: #[]
-    location: null
+    imports: []
     loop (packageImports source cursor) 'spec [
         localPath: append directory spec\name
         localSource: append localPath ".art"
         if or? key? documents (localFileUri localSource) or? (file? localSource) (exists? localPath) [continue]
+        append 'imports spec
+    ]
+    imports
+]
+
+missingPackageIssues: function [source uri roots documents packageRoot][
+    issues: []
+    if null? packageRoot [return issues]
+    loop (workspacePackageImports source uri (size source) roots documents) 'spec [
+        installed: installedPackageVersion (packageCacheDirectory packageRoot spec\name) spec
+        if not? null? installed [continue]
+        packageLabel: spec\name
+        install: @["--package" "install" spec\name]
+        if string? spec\version [
+            requirement: switch spec\minimum [" >= "][" "]
+            packageLabel: join @[packageLabel requirement spec\version]
+            append 'install spec\version
+        ]
+        message: join @["Arturo package " packageLabel " is not installed. Run `arturo "
+                        join.with: " " install "` to install it."]
+        append 'issues #[code: "missing-package" severity: 4 message: message
+                          start: spec\start end: spec\end name: spec\name version: spec\version]
+    ]
+    issues
+]
+
+installedPackageDefinition: function [source sourceUri cursor name roots documents packageRoot][
+    if null? packageRoot [return null]
+    seen: #[]
+    location: null
+    loop (workspacePackageImports source sourceUri cursor roots documents) 'spec [
         path: packageSourcePath packageRoot spec
         if null? path [continue]
         if key? seen path [continue]

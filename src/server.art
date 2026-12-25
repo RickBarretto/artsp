@@ -18,7 +18,7 @@ catalog: buildBuiltinIndex builtinNames
 hoverAliases: buildHoverAliases catalog
 documents: #[]
 versions: #[]
-workspace: #[roots: []]
+workspace: #[roots: [] packageInstallQuickFix: false]
 packageRoot: null
 environment: env
 if key? environment "HOME" [
@@ -46,13 +46,18 @@ cursorColumn: function [line position][
     column
 ]
 
+diagnosticIssues: function [uri source][
+    issues: sourceDiagnostics source catalog
+    append issues (missingPackageIssues source uri workspace\roots documents packageRoot)
+]
+
 publishDiagnostics: function [uri version source][
     diagnostics: []
-    loop (sourceDiagnostics source catalog) 'issue [
+    loop (diagnosticIssues uri source) 'issue [
         range: #[start: documentPosition source issue\start end: documentPosition source issue\end]
         diagnostic: #[range: range severity: issue\severity code: issue\code
                       source: "ArtSP" message: issue\message]
-        if issue\code = "possible-typo" [set diagnostic "data" #[version: version]]
+        if in? issue\code ["possible-typo" "missing-package"] [set diagnostic "data" #[version: version]]
         append 'diagnostics diagnostic
     ]
     sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"
@@ -70,6 +75,12 @@ dispatch: function [message][
     case method [
         "initialize" -> do [
             set workspace "roots" workspaceRoots params
+            if key? params "initializationOptions" [
+                options: get params "initializationOptions"
+                if and? dictionary? options [key? options "packageInstallQuickFix"] [
+                    set workspace "packageInstallQuickFix" true = get options "packageInstallQuickFix"
+                ]
+            ]
             result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true documentSymbolProvider: true referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "shutdown" -> do [stopped: true]
@@ -92,6 +103,11 @@ dispatch: function [message][
                         publishDiagnostics doc\uri doc\version updated
                     ]
                 ]
+            ]
+        ]
+        "artsp/packagesChanged" -> do [
+            loop keys documents 'uri [
+                publishDiagnostics uri (get versions uri) (get documents uri)
             ]
         ]
         "textDocument/didClose" -> do [
@@ -210,7 +226,9 @@ dispatch: function [message][
             result: []
             uri: params\textDocument\uri
             if key? documents uri [
-                result: typoActions uri (get versions uri) (get documents uri) params catalog
+                source: get documents uri
+                result: diagnosticActions uri (get versions uri) source params
+                          (diagnosticIssues uri source) workspace\packageInstallQuickFix
             ]
         ]
         "textDocument/hover" -> do [

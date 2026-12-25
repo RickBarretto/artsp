@@ -77,6 +77,12 @@ stable release. Namespace imports, package parts, and dynamic exports are
 outside this lookup. ArtSP leaves package descriptors and source unevaluated
 and performs no downloads.
 
+When a package or requested version is missing, ArtSP shows a hint on the
+import. With the companion development client, press <kbd>Ctrl+.</kbd> and
+choose **Install Arturo package**, then confirm. An exact pin installs that
+version. For a minimum constraint, the Quick Fix offers the specified minimum
+version. After a successful install, the client refreshes diagnostics.
+
 VS Code smoke test
 ------------------
 
