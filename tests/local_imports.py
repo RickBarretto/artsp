@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-from stdio import decode, encode
+from stdio import change, decode, edit, encode
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +52,78 @@ def location(uri, line, column, length):
         "start": {"line": line, "character": column},
         "end": {"line": line, "character": column + length},
     }}
+
+
+def transitive_imports():
+    with tempfile.TemporaryDirectory(prefix="artsp-transitive-imports.") as directory:
+        base = Path(directory)
+        workspace = base / "workspace"
+        modules = workspace / "modules"
+        modules.mkdir(parents=True)
+        outside = base / "other-root"
+        outside.mkdir()
+        (outside / "outside.art").write_text("outside: 1\n", encoding="utf-8")
+        (outside / "redirected.art").write_text("redirected: 1\n", encoding="utf-8")
+        (modules / "link.art").symlink_to(outside / "redirected.art")
+
+        main = (workspace / "main.art").as_uri()
+        helper = modules / "helper.art"
+        helper_source = (
+            "import ./{shared.art}!\n"
+            "import ./{link.art}!\n"
+            "import ./{../../other-root/outside.art}!\n"
+        )
+        helper.write_text(helper_source, encoding="utf-8")
+        shared = modules / "shared.art"
+        shared_source = (
+            "import ./{helper.art}!\n"
+            "import ./{../main.art}!\n"
+            "double: function [value][value * 2]\n"
+        )
+        shared.write_text(shared_source, encoding="utf-8")
+        (modules / "alternate.art").write_text("import ./{./shared.art}!\n", encoding="utf-8")
+        (modules / "other.art").write_text("double: function [value][value]\n", encoding="utf-8")
+        (modules / "another.art").write_text("import ./{other.art}!\n", encoding="utf-8")
+
+        source = (
+            "import ./{modules/helper.art}!\n"
+            "import ./{modules/alternate.art}!\n"
+            "print double 5\nprint missing\nprint outside\nprint redirected\n"
+        )
+        direct = "import ./{modules/other.art}!\n"
+        ambiguous = "import ./{modules/another.art}!\n"
+        results = exchange(
+            workspace,
+            [
+                opened(main, source),
+                definition(1, main, 2, 8),
+                definition(2, main, 3, 8),
+                definition(3, main, 4, 8),
+                definition(4, main, 5, 8),
+                opened(main, direct + source, 2),
+                definition(5, main, 3, 8),
+                opened(main, ambiguous + source, 3),
+                definition(6, main, 3, 8),
+                opened(main, "import ./{modules/helper.art}!\nprint double 5", 4),
+                opened(shared.as_uri(), shared_source),
+                change(shared.as_uri(), 2, edit(0, 0, 0, 0, "\n")),
+                definition(7, main, 1, 8),
+                opened(helper.as_uri(), helper_source),
+                change(helper.as_uri(), 2, {"text": "import ./{other.art}!\n"}),
+                definition(8, main, 1, 8),
+            ],
+            workspaceFolders=[
+                {"uri": workspace.as_uri(), "name": "workspace"},
+                {"uri": outside.as_uri(), "name": "other root"},
+            ],
+        )
+
+        other = (modules / "other.art").as_uri()
+        assert results[1] == location(shared.as_uri(), 2, 0, 6), results[1]
+        assert all(results[request] is None for request in (2, 3, 4, 6)), results
+        assert results[5] == location(other, 0, 0, 6), results[5]
+        assert results[7] == location(shared.as_uri(), 3, 0, 6), results[7]
+        assert results[8] == location(other, 0, 0, 6), results[8]
 
 
 def main():
@@ -118,6 +190,7 @@ def main():
         )
         assert with_root_uri[1] == location(target, 0, 11, 9), with_root_uri
 
+    transitive_imports()
     print("ArtSP local import navigation and filesystem boundary tests passed")
 
 
