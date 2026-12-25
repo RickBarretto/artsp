@@ -44,10 +44,17 @@ Press <kbd>F12</kbd> on `double` in `main.art` to jump to `helpers.art`.
 You can also write `import relative "helpers.art"!`. Edit the declaration
 in an open `helpers.art` buffer and try again before saving.
 
-This check uses the ArtSP development launcher. The released v0.1.0 package
-only navigates within a document. The local import tests cover open buffers,
-ambiguous declarations, and paths that leave the workspace. ArtSP reads
-direct imports from the same workspace root and leaves the import unevaluated.
+To test a transitive import, move `double` into `shared.art` and replace the
+contents of `helpers.art` with `import ./{shared.art}!`. F12 from `main.art`
+should jump to the declaration in `shared.art`.
+
+These checks use the ArtSP development launcher. ArtSP follows literal imports
+within the same workspace root and prefers open buffers. Each file is visited
+once, so cycles terminate and shared dependencies count once.
+
+ArtSP looks for a definition at the nearest import depth. If two declarations
+match at that depth, Go to Definition returns no result. The search checks up
+to 128 imported paths per request and leaves imports unevaluated.
 
 VS Code smoke test
 ------------------

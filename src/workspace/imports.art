@@ -50,12 +50,9 @@ literalLocalImports: function [source cursor][
     imports
 ]
 
-importedDefinition: function [source sourceUri cursor name roots documents][
-    sourcePath: localFilePath sourceUri
-    if null? sourcePath [return null]
+localImportTargets: function [source sourcePath cursor roots][
     directory: first match sourcePath {/^.*\//}
-    matches: []
-    seen: #[]
+    targets: []
     loop (literalLocalImports source cursor) 'relativePath [
         basename: last split.by: "/" relativePath
         if empty? basename [continue]
@@ -64,23 +61,53 @@ importedDefinition: function [source sourceUri cursor name roots documents][
             relativePath: append relativePath ".art"
         ]
         targetPath: normalize append directory relativePath
-        if or? targetPath = sourcePath key? seen targetPath [continue]
-        set seen targetPath true
-        allowed: false
         loop roots 'root [
-            if and? containsPath root sourcePath containsPath root targetPath [allowed: true break]
-        ]
-        if not? allowed [continue]
-        targetUri: localFileUri targetPath
-        target: switch key? documents targetUri [get documents targetUri][readLocalSource targetPath]
-        if not? string? target [continue]
-        model: sourceIndex target
-        loop model\declarations 'declaration [
-            if and? null? declaration\parent declaration\name = name [
-                append 'matches #[uri: targetUri range: occurrenceRange target declaration]
-                if (size matches) > 1 [return null]
+            if containsPath root targetPath [
+                append 'targets targetPath
+                break
             ]
         ]
     ]
-    switch empty? matches [null][first matches]
+    targets
+]
+
+importedDefinition: function [source sourceUri cursor name roots documents][
+    sourcePath: localFilePath sourceUri
+    if null? sourcePath [return null]
+    roots: select roots 'root [containsPath root sourcePath]
+    if empty? roots [return null]
+
+    seen: #[]
+    set seen sourcePath true
+    inspected: 0
+    pending: localImportTargets source sourcePath cursor roots
+    while [not? empty? pending][
+        nextPaths: []
+        matchLocation: null
+        loop pending 'path [
+            if key? seen path [continue]
+            ; Bound synchronous filesystem work per definition request.
+            if inspected >= 128 [return null]
+            inc 'inspected
+            set seen path true
+            uri: localFileUri path
+            target: switch key? documents uri [get documents uri][readLocalSource path]
+            if not? string? target [continue]
+            model: sourceIndex target
+            loop model\declarations 'declaration [
+                if and? null? declaration\parent declaration\name = name [
+                    if not? null? matchLocation [return null]
+                    matchLocation: #[uri: uri range: occurrenceRange target declaration]
+                ]
+            ]
+            if null? matchLocation [
+                loop (localImportTargets target path (size target) roots) 'nextPath [
+                    if not? key? seen nextPath [append 'nextPaths nextPath]
+                ]
+            ]
+        ]
+        if not? null? matchLocation [return matchLocation]
+        pending: nextPaths
+    ]
+    null
 ]
