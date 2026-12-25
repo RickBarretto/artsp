@@ -23,6 +23,16 @@ functionShape: function [tokens ends operatorIndex][
       kind: switch operator = "method" [6][12]]
 ]
 
+declaredFunctionLabel: function [tokens shape name][
+    parameters: @[name]
+    index: shape\parametersStart + 1
+    while [index < shape\parametersEnd][
+        append 'parameters first get tokens index
+        inc 'index
+    ]
+    join.with: " " parameters
+]
+
 sourceIndex: function [source][
     if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: []]]
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']

@@ -105,14 +105,15 @@ sourceDocumentation: function [comments][
     docs
 ]
 
-importedDeclarationDetails: function [source declaration][
-    tokens: definitionTokens source
-    syntax: select tokens 'token [(first first token) <> ';']
-    ends: blockEnds syntax
+importedDeclarationDetails: function [source declaration parsed][
+    tokens: parsed\tokens
+    syntax: parsed\syntax
+    ends: parsed\ends
     name: declaration\name
     label: new name
     anchor: declaration\start
     bodyComments: []
+    inferred: null
     index: 0
     loop syntax 'token [
         start: first last token
@@ -125,15 +126,10 @@ importedDeclarationDetails: function [source declaration][
         if start = declaration\start [
             shape: functionShape syntax ends (index + 1)
             if dictionary? shape [
-                parameters: []
-                parameter: shape\parametersStart + 1
-                while [parameter < shape\parametersEnd][
-                    append 'parameters first get syntax parameter
-                    inc 'parameter
-                ]
-                if not? empty? parameters [label: join.with: " " append @[name] parameters]
+                label: declaredFunctionLabel syntax shape name
                 bodyOpening: last last get syntax shape\bodyStart
                 bodyComments: bodyDocumentationComments tokens (bodyOpening + 1)
+                inferred: simpleFunctionReturn syntax ends shape
             ]
             break
         ]
@@ -145,11 +141,23 @@ importedDeclarationDetails: function [source declaration][
     types: switch empty? body\types [leading\types][body\types]
     options: switch empty? body\options [leading\options][body\options]
     examples: switch empty? body\examples [leading\examples][body\examples]
-    if not? empty? types [
-        indent: repeat " " (1 + size name)
-        append 'label join @["\n" indent "~> " join.with: " " types]
+    if and? empty? types string? inferred [types: @[inferred]]
+    #[label: label returns: types description: description options: options examples: examples]
+]
+
+indexedImportedDetails: function [index imported][
+    entry: indexedSource index imported\uri imported\source
+    if not? key? entry "declarationDetails" [set entry "declarationDetails" new #[]]
+    key: to :string imported\declaration\start
+    if key? entry\declarationDetails key [return get entry\declarationDetails key]
+    if not? key? entry "documentationTokens" [
+        tokens: definitionTokens imported\source
+        syntax: select tokens 'token [(first first token) <> ';']
+        set entry "documentationTokens" #[tokens: tokens syntax: syntax ends: blockEnds syntax]
     ]
-    #[label: label description: description options: options examples: examples]
+    details: importedDeclarationDetails imported\source imported\declaration entry\documentationTokens
+    set entry\declarationDetails key details
+    details
 ]
 
 importedOptionsTable: function [options][
@@ -162,10 +170,15 @@ importedOptionsTable: function [options][
     join.with: "\n" rows
 ]
 
-importedSymbolHover: function [source target imported][
+importedSymbolHover: function [source target imported index][
     declaration: imported\declaration
-    details: importedDeclarationDetails imported\source declaration
-    sections: @[hoverCode details\label]
+    details: indexedImportedDetails index imported
+    signature: new details\label
+    if not? empty? details\returns [
+        indent: repeat " " (1 + size declaration\name)
+        append 'signature join @["\n" indent "~> " join.with: " " details\returns]
+    ]
+    sections: @[hoverCode signature]
     if string? details\description [append 'sections escapePackageSummary details\description]
     if not? empty? details\options [append 'sections importedOptionsTable details\options]
     if not? empty? details\examples [

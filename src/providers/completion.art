@@ -36,7 +36,43 @@ completionDetail: function [metadata][
     join @[label " → " join.with: " | " returned]
 ]
 
-sourceCompletion: function [source cursor catalog][
+declarationCompletionKind: function [declaration][
+    switch declaration\kind = 12 [3][
+        switch declaration\kind = 6 [2][switch declaration\kind = 5 [7][6]]
+    ]
+]
+
+importedCompletionItem: function [imported index][
+    declaration: imported\declaration
+    name: declaration\name
+    label: null
+    if in? declaration\kind [6 12] [
+        details: indexedImportedDetails index imported
+        label: details\label
+        if not? empty? details\returns [
+            label: join @[label " ~> " join.with: " " details\returns]
+        ]
+    ]
+    path: localFilePath imported\uri
+    file: last split.by: "/" path
+    if key? imported "version" [file: join @[file " (" imported\version ")"]]
+    detail: switch null? label [file][join @[label " — " file]]
+    #[label: name kind: declarationCompletionKind declaration detail: detail sortText: append "1" name]
+]
+
+completionParameterNames: function [model cursor][
+    names: #[]
+    loop model\declarations 'declaration [
+        if or? cursor =< declaration\start cursor >= declaration\end [continue]
+        key: to :string declaration\start
+        if not? key? model\functions key [continue]
+        metadata: get model\functions key
+        loop metadata\parameters 'parameter [set names parameter true]
+    ]
+    names
+]
+
+sourceCompletion: function [source uri cursor catalog workspace packageRoot][
     if cursor > 65536 [return []]
     before: take source cursor
     tokens: definitionTokens before
@@ -68,7 +104,8 @@ sourceCompletion: function [source cursor catalog][
             if in? (first token) [';' '"' '{' '«'] [return []]
         ]
     ]
-    model: sourceIndex source
+    entry: indexedSource workspace\index uri source
+    model: entry\model
     items: []
     seen: #[]
     limit: 100
@@ -76,10 +113,7 @@ sourceCompletion: function [source cursor catalog][
         name: declaration\name
         if and? prefix? name filter not? key? seen name [
             set seen name true
-            kind: switch declaration\kind = 12 [3][
-                switch declaration\kind = 6 [2][switch declaration\kind = 5 [7][6]]
-            ]
-            item: #[label: name kind: kind]
+            item: #[label: name kind: declarationCompletionKind declaration sortText: append "0" name]
             binding: to :string declaration\start
             if key? model\functions binding [
                 metadata: get model\functions binding
@@ -89,15 +123,26 @@ sourceCompletion: function [source cursor catalog][
         ]
         if (size items) >= limit [return #[isIncomplete: true items: items]]
     ]
+    lookup: visibleImportedSymbols source uri cursor #[prefix: filter exact: false] workspace packageRoot
+    parameters: completionParameterNames model cursor
+    loop keys lookup\symbols 'name [
+        if or? key? seen name key? parameters name [continue]
+        imported: get lookup\symbols name
+        if not? dictionary? imported [continue]
+        set seen name true
+        append 'items importedCompletionItem imported workspace\index
+        if (size items) >= limit [return #[isIncomplete: true items: items]]
+    ]
     loop keys catalog 'name [
         if and? prefix? name filter not? key? seen name [
             metadata: get catalog name
             kind: switch metadata\type = :function [3][21]
-            item: #[label: name kind: kind detail: completionDetail metadata]
+            item: #[label: name kind: kind detail: completionDetail metadata sortText: append "2" name]
             if key? metadata "description" [set item "documentation" metadata\description]
             append 'items item
         ]
         if (size items) >= limit [return #[isIncomplete: true items: items]]
     ]
+    if not? lookup\complete [return #[isIncomplete: true items: items]]
     items
 ]

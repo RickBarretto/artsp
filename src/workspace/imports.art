@@ -100,11 +100,28 @@ readLocalImport: function [path documents][
     null
 ]
 
-localImportedDeclaration: function [source sourceUri cursor name roots documents index][
+collectImportedDeclarations: function [matches declarations file query shadowed][
+    loop declarations 'declaration [
+        name: declaration\name
+        if key? shadowed name [continue]
+        if not? switch query\exact [name = query\prefix][prefix? name query\prefix] [continue]
+        if key? matches name [
+            set matches name false
+            continue
+        ]
+        symbol: #[uri: file\uri source: file\source declaration: declaration]
+        if key? file "version" [set symbol "version" file\version]
+        set matches name symbol
+    ]
+]
+
+localImportedDeclarations: function [source sourceUri cursor query workspace][
+    symbols: #[]
+    result: #[symbols: symbols complete: true]
     sourcePath: localFilePath sourceUri
-    if null? sourcePath [return null]
-    roots: select roots 'root [containsPath root sourcePath]
-    if empty? roots [return null]
+    if null? sourcePath [return result]
+    roots: select workspace\roots 'root [containsPath root sourcePath]
+    if empty? roots [return result]
 
     seen: #[]
     set seen sourcePath true
@@ -112,33 +129,29 @@ localImportedDeclaration: function [source sourceUri cursor name roots documents
     pending: localImportTargets source sourcePath cursor roots
     while [not? empty? pending][
         nextPaths: []
-        matched: null
+        layer: #[]
         loop pending 'path [
             if key? seen path [continue]
-            ; Bound synchronous filesystem work per definition request.
-            if inspected >= 128 [return false]
+            ; Only publish results from fully searched import depths.
+            if inspected >= 128 [
+                set result "complete" false
+                return result
+            ]
             inc 'inspected
             set seen path true
-            file: readLocalImport path documents
+            file: readLocalImport path workspace\documents
             if null? file [continue]
-            uri: file\uri
-            target: file\source
-            entry: indexedSource index uri target
-            model: entry\model
-            loop model\declarations 'declaration [
-                if and? null? declaration\parent declaration\name = name [
-                    if not? null? matched [return false]
-                    matched: #[uri: uri source: target declaration: declaration]
-                ]
-            ]
-            if null? matched [
-                loop (localImportTargets target path (size target) roots) 'nextPath [
-                    if not? key? seen nextPath [append 'nextPaths nextPath]
-                ]
+            entry: indexedSource workspace\index file\uri file\source
+            declarations: select entry\model\declarations 'declaration [null? declaration\parent]
+            collectImportedDeclarations layer declarations file query symbols
+            if and? query\exact [key? layer query\prefix] [continue]
+            loop (localImportTargets file\source path (size file\source) roots) 'nextPath [
+                if not? key? seen nextPath [append 'nextPaths nextPath]
             ]
         ]
-        if not? null? matched [return matched]
+        loop keys layer 'name [set symbols name get layer name]
+        if and? query\exact [key? symbols query\prefix] [return result]
         pending: nextPaths
     ]
-    null
+    result
 ]

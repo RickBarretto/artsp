@@ -314,21 +314,30 @@ missingPackageIssues: function [source uri roots documents packageRoot][
     issues
 ]
 
-installedPackageDeclaration: function [source sourceUri cursor name roots documents packageRoot index][
-    if null? packageRoot [return null]
+installedPackageDeclarations: function [source sourceUri cursor query workspace packageRoot shadowed][
+    symbols: #[]
+    if null? packageRoot [return symbols]
     seen: #[]
-    matched: null
-    loop (workspacePackageImports source sourceUri cursor roots documents) 'spec [
-        imported: resolvePackageImport packageRoot spec documents
+    loop (workspacePackageImports source sourceUri cursor workspace\roots workspace\documents) 'spec [
+        imported: resolvePackageImport packageRoot spec workspace\documents
         if null? imported [continue]
         if key? seen imported\uri [continue]
         set seen imported\uri true
-        loop (indexedPackageDeclarations index imported) 'declaration [
-            if declaration\name = name [
-                if not? null? matched [return null]
-                matched: #[uri: imported\uri source: imported\source declaration: declaration]
-            ]
-        ]
+        declarations: indexedPackageDeclarations workspace\index imported
+        collectImportedDeclarations symbols declarations imported query shadowed
     ]
-    matched
+    symbols
+]
+
+visibleImportedSymbols: function [source uri cursor query workspace packageRoot][
+    if or? empty? workspace\roots not? in? "import" (take source cursor) [
+        return #[symbols: #[] complete: true]
+    ]
+    local: localImportedDeclarations source uri cursor query workspace
+    if not? local\complete [return local]
+    symbols: local\symbols
+    if and? query\exact [key? symbols query\prefix] [return local]
+    packages: installedPackageDeclarations source uri cursor query workspace packageRoot symbols
+    loop keys packages 'name [set symbols name get packages name]
+    local
 ]
