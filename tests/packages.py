@@ -1,0 +1,119 @@
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+from local_imports import definition, exchange, location, opened
+from stdio import change, edit
+
+
+def package(cache, name, version, source, *, entry="main.art", descriptor=None):
+    folder = cache / name / version
+    path = folder / entry
+    path.parent.mkdir(parents=True)
+    path.write_text(source, encoding="utf-8")
+    if descriptor is not None:
+        (folder / "info.art").write_text(descriptor, encoding="utf-8")
+    return path
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="artsp-packages.") as directory:
+        base = Path(directory)
+        workspace = base / "workspace"
+        workspace.mkdir()
+        test_home = base / "home"
+        packages = test_home / ".arturo" / "packages"
+        cache = packages / "cache"
+        uri = (workspace / "main.art").as_uri()
+        newest = package(
+            cache, "fixture", "1.10.0",
+            'write "executed" "source-marker.txt"\n'
+            'export module [\n'
+            '    privateName: method [][1]\n'
+            '    fromPackage: method.public [x][x]\n'
+            ']!\n',
+            entry="src/api.art",
+            descriptor='entry: "this-is-overridden-by-the-installed-spec"\n',
+        )
+        spec = packages / "specs" / "fixture" / "1.10.0.art"
+        spec.parent.mkdir(parents=True)
+        spec.write_text(
+            'write "executed" "descriptor-marker.txt"\n'
+            'entry: {src/api} ; static entry\n',
+            encoding="utf-8",
+        )
+        older = package(cache, "fixture", "1.2.0", "fromPackage: function [x][x]\n")
+        preview = package(cache, "fixture", "2.0.0-rc.1", "\nfromPackage: function [x][x]\n")
+        package(cache, "fixture", "not-a-version", "fromPackage: 0\n")
+        second = package(
+            cache, "second", "1.0.0", "api: module [\n  fromPackage: method.public [x][x]\n]\nexport api!\n",
+            entry="entry.art", descriptor='entry: "./entry.art"\n',
+        )
+        package(
+            cache, "dynamic", "1.0.0", "fromPackage: 0\n",
+            descriptor='entry: "main" ++ ".art"\n',
+        )
+        escaped = cache / "escaped" / "1.0.0"
+        escaped.mkdir(parents=True)
+        outside = base / "outside.art"
+        outside.write_text("fromPackage: 0\n", encoding="utf-8")
+        (escaped / "info.art").write_text(f'entry: "{outside}"\n', encoding="utf-8")
+        linked = cache / "linked" / "1.0.0"
+        linked.mkdir(parents=True)
+        (linked / "main.art").symlink_to(outside)
+        redirected_version = cache / "redirected" / "1.0.0"
+        redirected_version.parent.mkdir()
+        redirected_version.symlink_to(newest.parents[1], target_is_directory=True)
+        shadowed = (workspace / "shadow.art")
+        shadowed.write_text("localName: 1\n", encoding="utf-8")
+        package(cache, "shadow", "1.0.0", "fromPackage: 0\n")
+
+        normal = 'import "fixture"!\nprint fromPackage 1'
+        cases = [
+            (1, normal, 1, location(newest.as_uri(), 3, 4, 11)),
+            (2, "import 'fixture!\nprint privateName", 1, None),
+            (3, 'import.version:1.2.0 {fixture}!\nprint fromPackage 1', 1, location(older.as_uri(), 0, 0, 11)),
+            (4, 'import.min.version:1.1.0 "fixture"!\nprint fromPackage 1', 1, location(newest.as_uri(), 3, 4, 11)),
+            (5, 'import.version:2.0.0-rc.1 "fixture"!\nprint fromPackage 1', 1, location(preview.as_uri(), 1, 0, 11)),
+            (6, 'import "second"!\nprint fromPackage 1', 1, location(second.as_uri(), 1, 2, 11)),
+            (7, 'import "second"!\n' + normal, 2, None),
+            (8, 'import "fixture"!\n' + normal, 2, location(newest.as_uri(), 3, 4, 11)),
+            (9, 'import "missing"!\nprint fromPackage 1', 1, None),
+            (10, 'import "dynamic"!\nprint fromPackage 1', 1, None),
+            (11, 'import "escaped"!\nprint fromPackage 1', 1, None),
+            (12, 'import "linked"!\nprint fromPackage 1', 1, None),
+            (13, 'import.version:1.0.0 "redirected"!\nprint fromPackage 1', 1, None),
+            (14, '; import "fixture"!\nvalue: [import "fixture"!]\nprint fromPackage 1', 2, None),
+            (15, 'print fromPackage 1\nimport "fixture"!', 0, None),
+            (16, 'import.latest "fixture"!\nprint fromPackage 1', 1, None),
+            (17, 'import.lean "fixture"!\nprint fromPackage 1', 1, None),
+            (18, 'import "shadow"!\nprint fromPackage 1', 1, None),
+            (19, 'import.version:99.0.0 "fixture"!\nprint fromPackage 1', 1, None),
+            (20, 'import "https://example.invalid/fixture"!\nprint fromPackage 1', 1, None),
+            (21, 'import "fixture"!\nfromPackage: 2\nprint fromPackage', 2, location(uri, 1, 0, 11)),
+        ]
+        messages = []
+        for request, source, line, _ in cases:
+            messages.extend([opened(uri, source, request), definition(request, uri, line, 8)])
+        messages.extend([
+            opened(uri, normal, 22),
+            opened(newest.as_uri(), newest.read_text(encoding="utf-8")),
+            change(newest.as_uri(), 2, edit(0, 0, 0, 0, "\n")),
+            definition(22, uri, 1, 8),
+        ])
+        environment = {**os.environ, "HOME": str(test_home)}
+        results = exchange(workspace, messages, env=environment, rootUri=workspace.as_uri())
+        for request, _, _, expected in cases:
+            assert results[request] == expected, (request, results[request])
+        assert results[22] == location(newest.as_uri(), 4, 4, 11), results[22]
+        assert not (workspace / "descriptor-marker.txt").exists()
+        assert not (workspace / "source-marker.txt").exists()
+        assert not (cache / "missing").exists()
+
+    print("ArtSP installed package export and filesystem boundary tests passed")
+
+
+if __name__ == "__main__":
+    main()

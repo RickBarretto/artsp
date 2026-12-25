@@ -24,6 +24,19 @@ nextBlockEnd: function [ends index fallback][
     switch key? ends key [get ends key][fallback]
 ]
 
+topLevelIndices: function [tokens ends start limit][
+    indices: []
+    index: start
+    while [index < limit][
+        append 'indices index
+        text: first get tokens index
+        index: 1 + switch or? blockStart? text text = "(" [
+            nextBlockEnd ends index limit
+        ][index]
+    ]
+    indices
+]
+
 afterAtom: function [tokens ends index][
     text: first get tokens index
     switch or? blockStart? text text = "(" [

@@ -14,6 +14,7 @@ python3 tests/stdio.py
 python3 tests/recovery.py
 python3 tests/review.py
 python3 tests/local_imports.py
+python3 tests/packages.py
 ~~~~
 
 The stdio test covers initialization, incremental UTF-16 edits, completion,
@@ -55,6 +56,26 @@ once, so cycles terminate and shared dependencies count once.
 ArtSP looks for a definition at the nearest import depth. If two declarations
 match at that depth, Go to Definition returns no result. The search checks up
 to 128 imported paths per request and leaves imports unevaluated.
+
+Test installed package navigation
+---------------------------------
+
+Open a workspace file that imports a package you already have installed. For
+example, with `mimetypes` installed, press <kbd>F12</kbd> on `mimetype`.
+
+~~~~ arturo
+import "mimetypes"!
+mimetype "image.png"
+~~~~
+
+ArtSP reads the installed spec or `info.art` for the entry path. It indexes
+top-level declarations and methods exposed through explicit module exports.
+
+Navigation supports single literal package names, exact `.version:` pins,
+and `.min.version:` constraints. By default it prefers the newest installed
+stable release. Namespace imports, package parts, and dynamic exports are
+outside this lookup. ArtSP leaves package descriptors and source unevaluated
+and performs no downloads.
 
 VS Code smoke test
 ------------------

@@ -8,6 +8,7 @@ import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
 import ./{workspace/local-files.art}!
 import ./{workspace/imports.art}!
+import ./{workspace/packages.art}!
 import ./{providers/code-actions.art}!
 import ./{providers/completion.art}!
 import ./{providers/document-symbols.art}!
@@ -18,6 +19,12 @@ hoverAliases: buildHoverAliases catalog
 documents: #[]
 versions: #[]
 workspace: #[roots: []]
+packageRoot: null
+environment: env
+if key? environment "HOME" [
+    home: get environment "HOME"
+    if prefix? home "/" [packageRoot: normalize append home "/.arturo/packages"]
+]
 stopped: false
 
 
@@ -126,7 +133,11 @@ dispatch: function [message][
                         model: sourceIndex source
                         target: occurrenceAt model\unresolved cursor
                         if dictionary? target [
-                            result: importedDefinition source uri cursor target\name workspace\roots documents
+                            localResult: importedDefinition source uri cursor target\name workspace\roots documents
+                            if dictionary? localResult [result: localResult]
+                            if null? localResult [
+                                result: installedPackageDefinition source uri cursor target\name workspace\roots documents packageRoot
+                            ]
                         ]
                     ]
                 ]
