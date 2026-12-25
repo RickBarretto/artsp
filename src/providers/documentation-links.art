@@ -113,7 +113,20 @@ documentationLinkTarget: function [destination basePath packageFolder headingCac
     uri
 ]
 
+markdownCallout: function [line][
+    callout: match.full line {/(?i)^([ ]{0,3}(?:>[ ]{0,3})+)\[!(note|tip|important|warning|caution)\][ \t]*$/}
+    if empty? callout\matches [return null]
+    parts: first first callout\captures
+    prefix: first parts
+    label: lower last parts
+    icons: #[note: "ℹ️" tip: "💡" important: "❗" warning: "⚠️" caution: "🛑"]
+    join @[prefix "**" get icons label " " capitalize label "**\n" strip prefix]
+]
+
 markdownDocumentationLine: function [line path folder headingCache][
+    callout: markdownCallout line
+    if string? callout [return callout]
+
     reference: match.full line {/(?x)
         ^([ ]{0,3}\[(?:\\.|[^\]\\])+\]:[ \t]*)
         (<[^<>]*>|(?:\\.|[^\s()<>\\]|\([^()]*\))+)
@@ -185,6 +198,7 @@ readmeHoverMarkdown: function [readme path folder][
     ]
     lines: []
     fence: null
+    fenceQuoteDepth: 0
     headingCache: #[]
     pendingReference: null
     loop split.lines readme 'line [
@@ -198,7 +212,19 @@ readmeHoverMarkdown: function [readme path folder][
             append 'lines pendingReference
             pendingReference: null
         ]
-        marker: markdownFence line
+        quote: match line {/^[ ]{0,3}(?:>[ ]?)+/}
+        fenceLine: line
+        quoteDepth: 0
+        if not? empty? quote [
+            prefix: first quote
+            quoteDepth: size match prefix {/>/}
+            fenceLine: drop.times:(size prefix) line
+        ]
+        if quoteDepth < fenceQuoteDepth [
+            fence: null
+            fenceQuoteDepth: 0
+        ]
+        marker: markdownFence fenceLine
         switch null? fence [
             switch null? marker [
                 if not? empty? match line {/^[ ]{0,3}\[[^\]]+\]:[ \t]*$/} [
@@ -208,12 +234,16 @@ readmeHoverMarkdown: function [readme path folder][
                 append 'lines markdownDocumentationLine line path folder headingCache
             ][
                 fence: marker
+                fenceQuoteDepth: quoteDepth
                 append 'lines line
             ]
         ][
             append 'lines line
-            if string? marker [
-                if markdownFenceEnds? line fence marker [fence: null]
+            if and? string? marker quoteDepth = fenceQuoteDepth [
+                if markdownFenceEnds? fenceLine fence marker [
+                    fence: null
+                    fenceQuoteDepth: 0
+                ]
             ]
         ]
     ]

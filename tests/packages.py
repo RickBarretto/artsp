@@ -41,7 +41,14 @@ def package_import_navigation():
             '[Handbook](/docs/Guide%20Page.md) and [External](https://example.invalid/doc?v=1#section).\n'
             '[quick]: docs/Guide%20Page.md#two-words "Guide"\n'
             '[continued]:\n  docs/Guide%20Page.md#two-words\n'
-            '[Escape](../../../../../../external.md)\n',
+            '[Escape](../../../../../../external.md)\n\n'
+            '> [!NOTE]\n> Note body.\n\n'
+            '> [!TIP]\n> Tip body.\n\n'
+            '> [!IMPORTANT]\n> Important body.\n\n'
+            '> [!WARNING]\n> Warning body with [guide](<docs/Guide Page.md>).\n\n'
+            '> > [!caution]\n> > Nested caution.\n\n'
+            '> ```markdown\n> [!NOTE]\n> ```\n\n'
+            '> [!CUSTOM]\n> Unknown marker.\n',
             encoding="utf-8",
         )
         guide = folder / "docs" / "Guide Page.md"
@@ -133,6 +140,13 @@ def package_import_navigation():
         assert f"[Handbook](<{guide.as_uri()}>)" in readme_hover
         assert f"[More](<{readme.as_uri()}#L14>)" in readme_hover
         assert "[External](<https://example.invalid/doc?v=1#section>)" in readme_hover
+        assert "> **ℹ️ Note**\n>\n> Note body." in readme_hover
+        assert "> **💡 Tip**\n>\n> Tip body." in readme_hover
+        assert "> **❗ Important**\n>\n> Important body." in readme_hover
+        assert f"> **⚠️ Warning**\n>\n> Warning body with [guide](<{guide.as_uri()}>)." in readme_hover
+        assert "> > **🛑 Caution**\n> >\n> > Nested caution." in readme_hover
+        assert "> ```markdown\n> [!NOTE]\n> ```" in readme_hover
+        assert "> [!CUSTOM]\n> Unknown marker." in readme_hover
         assert "[Escape](" not in readme_hover
         assert readme_hover.endswith(
             f"\n\n---\n\n[Changelog](<{changelog.as_uri()}>) · [License](<{license_file.as_uri()}>) · "
