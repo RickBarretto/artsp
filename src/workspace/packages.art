@@ -213,18 +213,17 @@ publicModuleDeclarations: function [tokens ends opening includePrivate][
             inc 'attributeIndex
         ]
         if or? public includePrivate [
-            append 'declarations #[name: name start: first last label]
+            append 'declarations #[name: name kind: 6 start: first last label parent: null]
         ]
     ]
     declarations
 ]
 
-packageDeclarations: function [source][
+packageDeclarations: function [source model][
     if (size source) > 65536 [return []]
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
     count: size tokens
     ends: blockEnds tokens
-    model: sourceIndex source
     declarations: select model\declarations 'declaration [null? declaration\parent]
     moduleBodies: #[]
     loop (topLevelIndices tokens ends 0 count) 'index [
@@ -261,6 +260,14 @@ packageDeclarations: function [source][
         ]
     ]
     declarations
+]
+
+indexedPackageDeclarations: function [index imported][
+    entry: indexedSource index imported\uri imported\source
+    if null? entry\exports [
+        set entry "exports" packageDeclarations imported\source entry\model
+    ]
+    entry\exports
 ]
 
 workspacePackageImports: function [source sourceUri cursor roots documents][
@@ -307,7 +314,7 @@ missingPackageIssues: function [source uri roots documents packageRoot][
     issues
 ]
 
-installedPackageDefinition: function [source sourceUri cursor name roots documents packageRoot][
+installedPackageDefinition: function [source sourceUri cursor name roots documents packageRoot index][
     if null? packageRoot [return null]
     seen: #[]
     location: null
@@ -316,7 +323,7 @@ installedPackageDefinition: function [source sourceUri cursor name roots documen
         if null? imported [continue]
         if key? seen imported\uri [continue]
         set seen imported\uri true
-        loop (packageDeclarations imported\source) 'declaration [
+        loop (indexedPackageDeclarations index imported) 'declaration [
             if declaration\name = name [
                 if not? null? location [return null]
                 location: #[uri: imported\uri range: occurrenceRange imported\source declaration]

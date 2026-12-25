@@ -7,20 +7,20 @@ import ./{analysis/diagnostics.art}!
 import ./{protocol/transport.art}!
 import ./{workspace/documents.art}!
 import ./{workspace/local-files.art}!
+import ./{workspace/source-index.art}!
 import ./{workspace/imports.art}!
 import ./{workspace/packages.art}!
 import ./{providers/code-actions.art}!
 import ./{providers/completion.art}!
 import ./{providers/document-symbols.art}!
+import ./{providers/workspace-symbols.art}!
 import ./{providers/hover.art}!
 import ./{providers/documentation-links.art}!
 import ./{providers/package-hover.art}!
 
 catalog: buildBuiltinIndex builtinNames
 hoverAliases: buildHoverAliases catalog
-documents: #[]
-versions: #[]
-workspace: #[roots: [] packageInstallQuickFix: false]
+workspace: #[roots: [] documents: #[] versions: #[] index: #[entries: #[]] packageInstallQuickFix: false]
 packageRoot: null
 environment: env
 if key? environment "HOME" [
@@ -50,7 +50,7 @@ cursorColumn: function [line position][
 
 diagnosticIssues: function [uri source][
     issues: sourceDiagnostics source catalog
-    append issues (missingPackageIssues source uri workspace\roots documents packageRoot)
+    append issues (missingPackageIssues source uri workspace\roots workspace\documents packageRoot)
 ]
 
 publishDiagnostics: function [uri version source][
@@ -67,6 +67,8 @@ publishDiagnostics: function [uri version source][
 ]
 
 dispatch: function [message][
+    documents: workspace\documents
+    versions: workspace\versions
     method: get message "method"
     request: in? "id" keys message
     id: switch request [get message "id"][null]
@@ -83,7 +85,24 @@ dispatch: function [message][
                     set workspace "packageInstallQuickFix" true = get options "packageInstallQuickFix"
                 ]
             ]
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true documentSymbolProvider: true referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+        ]
+        "workspace/didChangeWorkspaceFolders" -> do [
+            removed: workspaceRoots #[workspaceFolders: params\event\removed]
+            roots: select workspace\roots 'root [not? in? root removed]
+            loop (workspaceRoots #[workspaceFolders: params\event\added]) 'root [
+                if not? in? root roots [append 'roots root]
+            ]
+            set workspace "roots" roots
+        ]
+        "workspace/symbol" -> do [
+            result: []
+            if and? dictionary? params [key? params "query"] [
+                query: get params "query"
+                if string? query [
+                    result: workspaceSymbols workspace\index workspace\roots documents packageRoot query
+                ]
+            ]
         ]
         "shutdown" -> do [stopped: true]
         "exit" -> do [exit switch stopped [0][1]]
@@ -113,8 +132,8 @@ dispatch: function [message][
             ]
         ]
         "textDocument/didClose" -> do [
-            remove.key 'documents params\textDocument\uri
-            remove.key 'versions params\textDocument\uri
+            remove.key 'workspace\documents params\textDocument\uri
+            remove.key 'workspace\versions params\textDocument\uri
             sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"
                           params: #[uri: params\textDocument\uri diagnostics: []]]
         ]
@@ -159,10 +178,10 @@ dispatch: function [message][
                             model: sourceIndex source
                             target: occurrenceAt model\unresolved cursor
                             if dictionary? target [
-                                localResult: importedDefinition source uri cursor target\name workspace\roots documents
+                                localResult: importedDefinition source uri cursor target\name workspace\roots documents workspace\index
                                 if dictionary? localResult [result: localResult]
                                 if null? localResult [
-                                    result: installedPackageDefinition source uri cursor target\name workspace\roots documents packageRoot
+                                    result: installedPackageDefinition source uri cursor target\name workspace\roots documents packageRoot workspace\index
                                 ]
                             ]
                         ]

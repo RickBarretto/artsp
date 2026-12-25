@@ -1,0 +1,79 @@
+workspaceSymbolRank: function [name query][
+    name: lower name
+    if or? empty? query name = query [return 0]
+    if prefix? name query [return 1]
+    if in? query name [return 2]
+    index: 0
+    loop name 'letter [
+        if letter <> get query index [continue]
+        inc 'index
+        if index = size query [return 3]
+    ]
+    null
+]
+
+collectWorkspaceSymbols: function [buckets source uri declarations container query][
+    names: #[]
+    loop declarations 'declaration [
+        set names (to :string declaration\start) declaration\name
+        rank: workspaceSymbolRank declaration\name query
+        if null? rank [continue]
+        bucket: get buckets rank
+        if (size bucket) >= 200 [continue]
+        owner: container
+        if not? null? declaration\parent [
+            key: to :string declaration\parent
+            if key? names key [owner: get names key]
+        ]
+        append 'bucket #[source: source uri: uri declaration: declaration container: owner]
+        set buckets rank bucket
+    ]
+]
+
+workspaceSymbols: function [index roots documents packageRoot query][
+    query: lower strip query
+    buckets: new [[] [] [] []]
+    files: workspaceSourceFiles roots documents
+    specs: #[]
+    indexedUris: #[]
+    loop values files 'file [
+        entry: indexedSource index file\uri file\source
+        set indexedUris file\uri true
+        collectWorkspaceSymbols buckets file\source file\uri entry\model\declarations null query
+
+        if null? packageRoot [continue]
+        if or? (size specs) >= 128 not? in? "import" file\source [continue]
+        loop (workspacePackageImports file\source file\uri (size file\source) roots documents) 'spec [
+            key: join.with: "/" @[
+                spec\name
+                switch null? spec\part [""][spec\part]
+                switch null? spec\version [""][spec\version]
+                to :string spec\minimum
+            ]
+            if not? key? specs key [set specs key spec]
+            if (size specs) >= 128 [break]
+        ]
+    ]
+    loop values specs 'spec [
+        imported: resolvePackageImport packageRoot spec documents
+        if null? imported [continue]
+        if key? indexedUris imported\uri [continue]
+        set indexedUris imported\uri true
+        container: switch null? spec\part [spec\name][join @[spec\name "/" spec\part]]
+        collectWorkspaceSymbols buckets imported\source imported\uri
+            (indexedPackageDeclarations index imported) container query
+    ]
+
+    results: []
+    loop buckets 'bucket [
+        loop bucket 'match [
+            declaration: match\declaration
+            symbol: #[name: declaration\name kind: declaration\kind
+                      location: #[uri: match\uri range: occurrenceRange match\source declaration]]
+            if string? match\container [set symbol "containerName" match\container]
+            append 'results symbol
+            if (size results) >= 200 [return results]
+        ]
+    ]
+    results
+]

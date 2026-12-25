@@ -15,6 +15,7 @@ python3 tests/recovery.py
 python3 tests/review.py
 python3 tests/local_imports.py
 python3 tests/packages.py
+python3 tests/workspace_symbols.py
 ~~~~
 
 The stdio test covers initialization, incremental UTF-16 edits, completion,
@@ -95,6 +96,22 @@ import. With the companion development client, press <kbd>Ctrl+.</kbd> and
 choose **Install Arturo package**, then confirm. An exact pin installs that
 version. For a minimum constraint, the Quick Fix offers the specified minimum
 version. After a successful install, the client refreshes diagnostics.
+
+Test workspace symbol search
+----------------------------
+
+Open an Arturo folder in VS Code and press <kbd>Ctrl+T</kbd>. Search for a
+declaration in an unopened `.art` file, then rename it in an unsaved buffer
+and search again. Closing the buffer restores the result from disk.
+
+ArtSP includes exports from installed packages imported by indexed files.
+Search is case-insensitive and ranks exact matches, prefixes, substrings, and
+subsequences in that order. It returns up to 200 results.
+
+Each search checks up to 512 workspace files and 128 distinct package imports.
+The disk scan skips hidden paths and symlinks and checks up to 256 directories
+and 4,096 entries. Open Arturo buffers within the workspace take precedence
+over files on disk.
 
 VS Code smoke test
 ------------------
