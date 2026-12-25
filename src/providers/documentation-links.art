@@ -1,0 +1,222 @@
+documentationDirectory: function [path][
+    first match path {/^.*\//}
+]
+
+documentationFile: function [folder name][
+    extensions: [".md" ".markdown" ".mdown" ".mkd" ".mkdn" ".mdwn" ".mdx" "" ".txt" ".rst" ".adoc" ".asciidoc" ".textile" ".org"]
+    entries: #[]
+    directory: normalize folder
+    loop sort.sensitive (listLocalDirectory directory) 'entry [
+        key: lower entry
+        if not? key? entries key [set entries key entry]
+    ]
+    loop extensions 'extension [
+        key: append (lower name) extension
+        if key? entries key [
+            path: join @[directory "/" get entries key]
+            if localRegularFile? path [return path]
+        ]
+    ]
+    null
+]
+
+markdownFence: function [line][
+    markers: match line {/^[ ]{0,3}\K(`{3,}(?!`)(?=[^`]*$)|~{3,})/}
+    switch empty? markers [null][first markers]
+]
+
+markdownFenceEnds?: function [line fence marker][
+    and? (prefix? marker fence) (size marker) = size strip line
+]
+
+documentationHeadings: function [source][
+    anchors: #[]
+    counts: #[]
+    if not? string? source [return anchors]
+    fence: null
+    previous: ""
+    row: 0
+    loop split.lines source 'line [
+        inc 'row
+        marker: markdownFence line
+        if string? marker [
+            switch null? fence [fence: marker][
+                if markdownFenceEnds? line fence marker [fence: null]
+            ]
+            previous: ""
+            continue
+        ]
+        if not? null? fence [continue]
+        headings: match line {/^[ ]{0,3}#{1,6}[ \t]+\K.+/}
+        heading: null
+        headingRow: row
+        if not? empty? headings [heading: first headings]
+        if and? not? empty? previous not? empty? match line {/^[ ]{0,3}(?:=+|-+)[ \t]*$/} [
+            heading: previous
+            headingRow: row - 1
+        ]
+        previous: switch null? heading [strip line][""]
+        if null? heading [continue]
+        heading: strip replace heading {/[ 	]+#+[ 	]*$/} ""
+        slug: replace (lower replace heading {/[^\p{L}\p{N}_ -]/} "") " " "-"
+        if empty? slug [continue]
+        count: switch key? counts slug [get counts slug][0]
+        set counts slug (count + 1)
+        if count > 0 [slug: join @[slug "-" to :string count]]
+        set anchors slug headingRow
+    ]
+    anchors
+]
+
+webDocumentationLink: function [url][
+    if empty? match url {/(?i)^(?:https?:\/\/[^\s<>]+|mailto:[^\s<>]+)\z/} [return null]
+    url
+]
+
+documentationLinkTarget: function [destination basePath packageFolder headingCache][
+    if destination = "<>" [return localFileUri basePath]
+    if and? prefix? destination "<" suffix? destination ">" [
+        destination: slice destination 1 ((size destination) - 2)
+    ]
+    destination: replace destination {/\\([ ()])/} "$1"
+    destination: replace destination " " "%20"
+    if prefix? destination "//" [destination: append "https:" destination]
+    if not? empty? match destination {/^[A-Za-z][A-Za-z0-9+.-]*:/} [return webDocumentationLink destination]
+    if in? '\\' destination [return null]
+    if not? empty? match destination {/%(?![0-9A-Fa-f]{2})/} [return null]
+
+    parts: split.by:"#" destination
+    relativePath: first parts
+    localPath: basePath
+    if not? empty? relativePath [
+        directory: switch prefix? relativePath "/" [append (normalize packageFolder) "/"][documentationDirectory basePath]
+        if prefix? relativePath "/" [relativePath: drop relativePath]
+        paths: split.by:"?" relativePath
+        relativePath: decode.url replace (first paths) "+" "%2B"
+        if or? in? (to :char 0) relativePath not? empty? match relativePath {/[\r\n\\]/} [return null]
+        localPath: normalize append directory relativePath
+    ]
+    if not? containsPath (normalize packageFolder) localPath [return null]
+    if not? localRegularFile? localPath [return null]
+    uri: localFileUri localPath
+    if (size parts) > 1 [
+        fragment: decode.url replace (last parts) "+" "%2B"
+        if not? empty? match fragment {/^L?[0-9]+(?:,[0-9]+)?(?:-L?[0-9]+(?:,[0-9]+)?)?\z/} [
+            return join @[uri "#" fragment]
+        ]
+        if not? key? headingCache localPath [
+            set headingCache localPath documentationHeadings readLocalSource localPath
+        ]
+        anchors: get headingCache localPath
+        if key? anchors fragment [return join @[uri "#L" to :string get anchors fragment]]
+    ]
+    uri
+]
+
+markdownDocumentationLine: function [line path folder headingCache][
+    reference: match.full line {/(?x)
+        ^([ ]{0,3}\[(?:\\.|[^\]\\])+\]:[ \t]*)
+        (<[^<>]*>|(?:\\.|[^\s()<>\\]|\([^()]*\))+)
+        ([ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*$
+    /}
+    if not? empty? reference\matches [
+        parts: first first reference\captures
+        target: documentationLinkTarget (get parts 1) path folder headingCache
+        if null? target [return ""]
+        title: switch string? get parts 2 [get parts 2][""]
+        return join @[first parts "<" target ">" title]
+    ]
+
+    matches: match.full line {/(?x)
+          (`+)[^`]*\1
+        | \[!\[([^\]]*)\]\((?:<[^<>]*>|(?:\\.|[^\s()<>\\]|\([^()]*\))+)(?:[ \t]+"[^"]*")?\)\]
+          \([ \t]*(<[^<>]*>|(?:\\.|[^\s()<>\\]|\([^()]*\))+)([ \t]+"[^"]*")?[ \t]*\)
+        | (!?\[(?:\\.|[^\[\]\\])*\])\([ \t]*
+          (<[^<>]*>|(?:\\.|[^\s()<>\\]|\([^()]*\))+)
+          ([ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)
+        | <a\s+[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([^<]*)<\/a>
+    /}
+    rendered: ""
+    offset: 0
+    index: 0
+    loop matches\matches 'entry [
+        span: last entry
+        start: first span
+        if start > offset [
+            append 'rendered replace (slice line offset (start - 1)) "![" "["
+        ]
+        offset: 1 + last span
+        parts: first get matches\captures index
+        inc 'index
+        if string? first parts [
+            append 'rendered first entry
+            continue
+        ]
+        label: get parts 4
+        destination: get parts 5
+        title: get parts 6
+        if string? get parts 1 [
+            label: join @["[" get parts 1 "]"]
+            destination: get parts 2
+            title: get parts 3
+        ]
+        if null? label [
+            label: join @["[" get parts 8 "]"]
+            destination: get parts 7
+        ]
+        if prefix? label "!" [label: drop label]
+        target: documentationLinkTarget destination path folder headingCache
+        append 'rendered label
+        if string? target [
+            if null? title [title: ""]
+            append 'rendered join @["(<" target ">" title ")"]
+        ]
+    ]
+    if offset < size line [append 'rendered replace (slice line offset ((size line) - 1)) "![" "["]
+    rendered
+]
+
+readmeHoverMarkdown: function [readme path folder][
+    extension: lower last split.by:"." path
+    if in? extension ["txt" "rst" "adoc" "asciidoc" "textile" "org"] [
+        fence: "```"
+        while [in? fence readme][append 'fence "`"]
+        return join @[fence "text\n" readme "\n" fence]
+    ]
+    lines: []
+    fence: null
+    headingCache: #[]
+    pendingReference: null
+    loop split.lines readme 'line [
+        if string? pendingReference [
+            if not? empty? match line {/^[ \t]+\S/} [
+                combined: join @[pendingReference " " strip line]
+                append 'lines markdownDocumentationLine combined path folder headingCache
+                pendingReference: null
+                continue
+            ]
+            append 'lines pendingReference
+            pendingReference: null
+        ]
+        marker: markdownFence line
+        switch null? fence [
+            switch null? marker [
+                if not? empty? match line {/^[ ]{0,3}\[[^\]]+\]:[ \t]*$/} [
+                    pendingReference: line
+                    continue
+                ]
+                append 'lines markdownDocumentationLine line path folder headingCache
+            ][
+                fence: marker
+                append 'lines line
+            ]
+        ][
+            append 'lines line
+            if string? marker [
+                if markdownFenceEnds? line fence marker [fence: null]
+            ]
+        ]
+    ]
+    if string? pendingReference [append 'lines pendingReference]
+    join.with: "\n" lines
+]

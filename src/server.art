@@ -13,6 +13,7 @@ import ./{providers/code-actions.art}!
 import ./{providers/completion.art}!
 import ./{providers/document-symbols.art}!
 import ./{providers/hover.art}!
+import ./{providers/documentation-links.art}!
 import ./{providers/package-hover.art}!
 
 catalog: buildBuiltinIndex builtinNames

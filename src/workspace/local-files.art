@@ -57,6 +57,24 @@ checkedLocalDescriptor: function [path][
     null
 ]
 
+listLocalDirectory: function [path][
+    fd: checkedLocalDescriptor path
+    if null? fd [return []]
+    procPath: descriptorPath fd
+    entries: []
+    if directory? procPath [discard try [entries: list.relative procPath]]
+    discard closeLocal fd
+    entries
+]
+
+localRegularFile?: function [path][
+    fd: checkedLocalDescriptor path
+    if null? fd [return false]
+    regular: file? descriptorPath fd
+    discard closeLocal fd
+    regular
+]
+
 readLocalSource: function [path][
     linkFd: checkedLocalDescriptor path
     if null? linkFd [return null]

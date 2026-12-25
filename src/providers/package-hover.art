@@ -1,28 +1,3 @@
-readmeSummary: function [readme][
-    if not? string? readme [return null]
-    fenced: false
-    loop (split.by:{/\r?\n[ \t]*\r?\n/} readme) 'paragraph [
-        paragraph: strip paragraph
-        if empty? paragraph [continue]
-        lines: split.lines paragraph
-        text: strip first lines
-        if or? prefix? text "```" prefix? text "~~~" [
-            loop lines 'line [
-                line: strip line
-                if or? prefix? line "```" prefix? line "~~~" [fenced: not? fenced]
-            ]
-            continue
-        ]
-        if fenced [continue]
-        if in? (first text) ['#' '<' '[' '!' '>' '|' '-' '+'] [continue]
-        if (size lines) > 1 [
-            if not? empty? match (strip get lines 1) {/^(?:={2,}|-{2,})$/} [continue]
-        ]
-        return strip join.with: " " map lines 'line [strip line]
-    ]
-    null
-]
-
 moduleSummary: function [source][
     lines: []
     loop split.lines source 'line [
@@ -49,10 +24,12 @@ moduleSummary: function [source][
     switch empty? lines [null][join.with: " " lines]
 ]
 
-packageDescriptorSummary: function [descriptor][
-    field: packageDescriptorField descriptor "description:"
+packageDescriptorText: function [descriptor name][
+    field: packageDescriptorField descriptor name
     if not? dictionary? field [return null]
-    token: first get field\tokens field\index
+    value: get field\tokens field\index
+    if not? packageFieldEndsLine? descriptor value [return null]
+    token: first value
     if not? or? prefix? token {"} prefix? token "{" [return null]
     packageLiteral token
 ]
@@ -68,33 +45,63 @@ escapePackageSummary: function [summary][
     escaped
 ]
 
+packageRepository: function [imported][
+    repository: packageDescriptorText imported\info "repository:"
+    if null? repository [repository: packageDescriptorText imported\descriptor "repository:"]
+    if string? repository [return webDocumentationLink repository]
+    archive: packageDescriptorText imported\descriptor "url:"
+    if not? string? archive [return null]
+    matchResult: match.full archive {/^https:\/\/api\.github\.com\/repos\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(?:zipball|tarball)(?:\/|$)/}
+    if empty? matchResult\matches [return null]
+    append "https://github.com/" first first first matchResult\captures
+]
+
+packageDocumentationFooter: function [imported readmePath][
+    links: []
+    changelog: documentationFile imported\folder "changelog"
+    if string? changelog [append 'links join @["[Changelog](<" localFileUri changelog ">)"]]
+    license: documentationFile imported\folder "license"
+    if null? license [license: documentationFile imported\folder "copying"]
+    if string? license [append 'links join @["[License](<" localFileUri license ">)"]]
+    repository: packageRepository imported
+    if string? repository [append 'links join @["[Repository](<" repository ">)"]]
+    if string? readmePath [append 'links join @["[README](<" localFileUri readmePath ">)"]]
+    join.with: " · " links
+]
+
 packageImportHover: function [source spec imported][
     label: spec\name
-    summary: null
-    switch null? spec\part [
-        summary: readmeSummary readLocalSource append imported\folder "README.md"
-    ][
+    rootReadme: documentationFile imported\folder "readme"
+    readmePath: rootReadme
+    if not? null? spec\part [
         label: join @[label "/" spec\part]
-        stem: take imported\entry ((size imported\entry) - 4)
-        summary: readmeSummary readLocalSource join @[imported\folder stem ".md"]
-        if and? null? summary suffix? imported\entry "/main.art" [
-            folder: first match imported\entry {/^.*\//}
-            summary: readmeSummary readLocalSource join @[imported\folder folder "README.md"]
+        stem: first match imported\entry {/[^\/]+(?=\.art$)/}
+        sourceFolder: documentationDirectory join @[imported\folder imported\entry]
+        readmePath: documentationFile sourceFolder stem
+        if and? null? readmePath stem = "main" [
+            readmePath: documentationFile sourceFolder "readme"
         ]
-        if null? summary [
-            summary: readmeSummary readLocalSource join @[imported\folder "docs/" spec\part ".md"]
+        if null? readmePath [
+            readmePath: documentationFile (append imported\folder "docs") spec\part
         ]
     ]
-    if null? summary [summary: moduleSummary imported\source]
-    if and? null? summary null? spec\part [
-        summary: packageDescriptorSummary imported\descriptor
-        if null? summary [summary: packageDescriptorSummary imported\info]
+    readme: null
+    if string? readmePath [readme: readLocalSource readmePath]
+    content: null
+    switch and? string? readme [not? empty? strip readme] [
+        content: readmeHoverMarkdown readme readmePath imported\folder
+    ][
+        summary: moduleSummary imported\source
+        if and? null? summary null? spec\part [
+            summary: packageDescriptorText imported\descriptor "description:"
+            if null? summary [summary: packageDescriptorText imported\info "description:"]
+        ]
+        if string? summary [content: escapePackageSummary summary]
     ]
     value: join @["`" label "` · `" imported\version "`"]
-    if string? summary [
-        escaped: escapePackageSummary summary
-        if not? empty? escaped [append 'value append "\n\n" escaped]
-    ]
+    if and? string? content [not? empty? content] [append 'value append "\n\n" content]
+    footer: packageDocumentationFooter imported switch null? readmePath [rootReadme][readmePath]
+    if not? empty? footer [append 'value append "\n\n---\n\n" footer]
     #[contents: #[kind: "markdown" value: value]
       range: #[start: documentPosition source spec\start end: documentPosition source spec\end]]
 ]
