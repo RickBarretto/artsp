@@ -134,6 +134,45 @@ def main():
         assert "packageLatest" in items(14)
         assert "doubleValue" not in items(15)
 
+        nested = workspace / "nested"
+        nested.mkdir()
+        nested_uri = (nested / "main.art").as_uri()
+        labeled = exchange(
+            workspace,
+            [
+                opened(main_uri, source),
+                completion(1, main_uri, 2, 3),
+                completion(2, main_uri, 4, 7),
+                completion(6, main_uri, 5, 0),
+                opened(main_uri, 'localValue: function [value :string][value]\nlocalText: "value"\nloc', 2),
+                completion(3, main_uri, 2, 3),
+                opened(main_uri, "transl", 3),
+                completion(4, main_uri, 0, 6),
+                opened(nested_uri, 'import "../helpers"!\ndou'),
+                completion(5, nested_uri, 1, 3),
+            ],
+            env={**os.environ, "HOME": str(home)}, rootUri=workspace.as_uri(),
+            capabilities={"textDocument": {"completion": {"completionItem": {"labelDetailsSupport": True}}}},
+        )
+        assert labeled[0]["capabilities"]["completionProvider"]["completionItem"]["labelDetailsSupport"]
+        expected_labels = [
+            (1, "doubleValue", " :function", "(./helpers)"),
+            (2, "packageValue", " :method", "(fixture)"),
+            (3, "localValue", " :function", "(./main)"),
+            (3, "localText", " :string", "(./main)"),
+            (4, "translate", " :function", "(Strings)"),
+            (5, "doubleValue", " :function", "(../helpers)"),
+            (6, "helperValue", " :integer", "(./helpers)"),
+        ]
+        for request, name, symbol_type, module in expected_labels:
+            item = next(item for item in completion_items(labeled[request]) if item["label"] == name)
+            assert item["labelDetails"]["description"] == module, item
+            assert item["labelDetails"]["detail"] == symbol_type, item
+            assert item.get("insertText", item["label"]) == name, item
+        structured_double = next(item for item in completion_items(labeled[1]) if item["label"] == "doubleValue")
+        assert structured_double["detail"] == "doubleValue value :integer ~> :integer — helpers.art"
+        assert "labelDetails" not in direct
+
     print("ArtSP imported completion visibility, precedence, and filesystem boundary tests passed")
 
 

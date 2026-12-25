@@ -120,7 +120,9 @@ Put `double: function [value :integer][value * 2]` in `helpers.art`. In
 `main.art`, put `import ./{helpers}!` on the first line and type `dou` on
 the next. Press <kbd>Ctrl+Space</kbd> to see `double` and its signature.
 The detail includes documented return types or types ArtSP can infer from
-simple expressions such as `value * 2`.
+simple expressions such as `value * 2`. VS Code shows the symbol type next
+to the name and the library, relative file path, or package on the right.
+Expand the completion details to see the full signature.
 
 The same search follows transitive local imports and the selected versions
 of installed packages. Unsaved buffers take precedence. ArtSP omits names

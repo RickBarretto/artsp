@@ -191,7 +191,8 @@ resolvePackageImport: function [packageRoot spec documents][
     target: readLocalSource path
     if not? string? target [return null]
     if key? documents uri [target: get documents uri]
-    #[folder: folder entry: entryPath uri: uri version: version source: target descriptor: descriptor info: info]
+    moduleName: switch null? spec\part [spec\name][join @[spec\name "/" spec\part]]
+    #[folder: folder entry: entryPath uri: uri module: moduleName version: version source: target descriptor: descriptor info: info]
 ]
 
 publicModuleDeclarations: function [tokens ends opening includePrivate][

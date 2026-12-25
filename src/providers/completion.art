@@ -42,12 +42,51 @@ declarationCompletionKind: function [declaration][
     ]
 ]
 
-importedCompletionItem: function [imported index][
+relativeCompletionModule: function [originUri targetUri][
+    origin: localFilePath originUri
+    target: localFilePath targetUri
+    if or? null? origin null? target [return null]
+    from: split.by: "/" origin
+    toFile: split.by: "/" target
+    originDirectories: (size from) - 1
+    targetDirectories: (size toFile) - 1
+    shared: 0
+    while [and? shared < originDirectories shared < targetDirectories][
+        if (get from shared) <> get toFile shared [break]
+        inc 'shared
+    ]
+    parts: drop.times:shared toFile
+    file: last parts
+    if suffix? file ".art" [set parts ((size parts) - 1) take file ((size file) - 4)]
+    if shared = originDirectories [return append "./" join.with: "/" parts]
+    prefix: repeat "../" (originDirectories - shared)
+    append prefix join.with: "/" parts
+]
+
+completionDeclarationType: function [declaration][
+    case declaration\kind [
+        12 -> ":function"
+        6 -> ":method"
+        5 -> ":type"
+        any -> get declaration "valueType"
+    ]
+]
+
+setCompletionLabelDetails: function [item symbolType moduleName][
+    labelDetails: #[]
+    if string? symbolType [set labelDetails "detail" append " " symbolType]
+    if and? string? moduleName [not? empty? moduleName] [
+        set labelDetails "description" join @["(" moduleName ")"]
+    ]
+    if not? empty? labelDetails [set item "labelDetails" labelDetails]
+]
+
+importedCompletionItem: function [imported originUri workspace][
     declaration: imported\declaration
     name: declaration\name
     label: null
     if in? declaration\kind [6 12] [
-        details: indexedImportedDetails index imported
+        details: indexedImportedDetails workspace\index imported
         label: details\label
         if not? empty? details\returns [
             label: join @[label " ~> " join.with: " " details\returns]
@@ -57,7 +96,14 @@ importedCompletionItem: function [imported index][
     file: last split.by: "/" path
     if key? imported "version" [file: join @[file " (" imported\version ")"]]
     detail: switch null? label [file][join @[label " — " file]]
-    #[label: name kind: declarationCompletionKind declaration detail: detail sortText: append "1" name]
+    item: #[label: name kind: declarationCompletionKind declaration detail: detail sortText: append "1" name]
+    if workspace\completionLabelDetails [
+        moduleName: switch key? imported "module" [
+            imported\module
+        ][relativeCompletionModule originUri imported\uri]
+        setCompletionLabelDetails item (completionDeclarationType declaration) moduleName
+    ]
+    item
 ]
 
 completionParameterNames: function [model cursor][
@@ -109,6 +155,8 @@ sourceCompletion: function [source uri cursor catalog workspace packageRoot][
     items: []
     seen: #[]
     limit: 100
+    currentModule: null
+    if workspace\completionLabelDetails [currentModule: relativeCompletionModule uri uri]
     loop model\declarations 'declaration [
         name: declaration\name
         if and? prefix? name filter not? key? seen name [
@@ -118,6 +166,9 @@ sourceCompletion: function [source uri cursor catalog workspace packageRoot][
             if key? model\functions binding [
                 metadata: get model\functions binding
                 set item "detail" metadata\label
+            ]
+            if workspace\completionLabelDetails [
+                setCompletionLabelDetails item (completionDeclarationType declaration) currentModule
             ]
             append 'items item
         ]
@@ -130,14 +181,19 @@ sourceCompletion: function [source uri cursor catalog workspace packageRoot][
         imported: get lookup\symbols name
         if not? dictionary? imported [continue]
         set seen name true
-        append 'items importedCompletionItem imported workspace\index
+        append 'items importedCompletionItem imported uri workspace
         if (size items) >= limit [return #[isIncomplete: true items: items]]
     ]
     loop keys catalog 'name [
         if and? prefix? name filter not? key? seen name [
             metadata: get catalog name
             kind: switch metadata\type = :function [3][21]
-            item: #[label: name kind: kind detail: completionDetail metadata sortText: append "2" name]
+            signature: completionDetail metadata
+            item: #[label: name kind: kind detail: signature sortText: append "2" name]
+            if workspace\completionLabelDetails [
+                moduleName: switch key? metadata "module" [metadata\module][null]
+                setCompletionLabelDetails item (append ":" to :string metadata\type) moduleName
+            ]
             if key? metadata "description" [set item "documentation" metadata\description]
             append 'items item
         ]

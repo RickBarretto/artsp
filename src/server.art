@@ -22,7 +22,7 @@ import ./{providers/completion.art}!
 
 catalog: buildBuiltinIndex builtinNames
 hoverAliases: buildHoverAliases catalog
-workspace: #[roots: [] documents: #[] versions: #[] index: #[entries: #[]] packageInstallQuickFix: false]
+workspace: #[roots: [] documents: #[] versions: #[] index: #[entries: #[]] packageInstallQuickFix: false completionLabelDetails: false]
 packageRoot: null
 environment: env
 if key? environment "HOME" [
@@ -88,6 +88,15 @@ resolveImportedSymbol: function [source uri cursor target][
     null
 ]
 
+supportsCompletionLabelDetails?: function [params][
+    capability: params
+    loop ["capabilities" "textDocument" "completion" "completionItem" "labelDetailsSupport"] 'key [
+        if not? and? dictionary? capability [key? capability key] [return false]
+        capability: get capability key
+    ]
+    capability = true
+]
+
 dispatch: function [message][
     documents: workspace\documents
     versions: workspace\versions
@@ -101,13 +110,14 @@ dispatch: function [message][
     case method [
         "initialize" -> do [
             set workspace "roots" workspaceRoots params
+            set workspace "completionLabelDetails" supportsCompletionLabelDetails? params
             if key? params "initializationOptions" [
                 options: get params "initializationOptions"
                 if and? dictionary? options [key? options "packageInstallQuickFix"] [
                     set workspace "packageInstallQuickFix" true = get options "packageInstallQuickFix"
                 ]
             ]
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."]] hoverProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "workspace/didChangeWorkspaceFolders" -> do [
             removed: workspaceRoots #[workspaceFolders: params\event\removed]

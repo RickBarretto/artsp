@@ -110,7 +110,10 @@ collectImportedDeclarations: function [matches declarations file query shadowed]
             continue
         ]
         symbol: #[uri: file\uri source: file\source declaration: declaration]
-        if key? file "version" [set symbol "version" file\version]
+        if key? file "version" [
+            set symbol "version" file\version
+            set symbol "module" file\module
+        ]
         set matches name symbol
     ]
 ]
