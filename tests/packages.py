@@ -18,6 +18,85 @@ def package(cache, name, version, source, *, entry="main.art", descriptor=None):
     return path
 
 
+def package_import_navigation():
+    with tempfile.TemporaryDirectory(prefix="artsp-package-hover.") as directory:
+        base = Path(directory)
+        workspace = base / "workspace"
+        workspace.mkdir()
+        test_home = base / "home"
+        cache = test_home / ".arturo" / "packages" / "cache"
+        uri = (workspace / "main.art").as_uri()
+        readme_package = package(
+            cache, "fixture", "2.0.0", ";; description: « Entry fallback.\nvalue: 1\n",
+            descriptor='provides: #[reporter: "src/reporter" formatter: {src/formatter/main}]\n',
+        )
+        folder = readme_package.parent
+        (folder / "README.md").write_text(
+            '<h1>Fixture</h1>\n\n[![Badge](https://example.invalid/badge.svg)](#)\n\n'
+            'Readme description for the package.\nContinued on the next line.\n\n## Examples\n',
+            encoding="utf-8",
+        )
+        reporter = folder / "src" / "reporter.art"
+        reporter.parent.mkdir()
+        reporter.write_text(";; description: « Render reports without changing results.\n"
+                            "renderReport: function [x][x]\n", encoding="utf-8")
+        formatter = reporter.parent / "formatter" / "main.art"
+        formatter.parent.mkdir()
+        formatter.write_text("; Source fallback for formatting.\nformatReport: function [x][x]\n",
+                             encoding="utf-8")
+        (formatter.parent / "README.md").write_text("# Formatter\n\nModule README description.\n",
+                                                   encoding="utf-8")
+
+        older = package(cache, "fixture", "1.0.0",
+                        ";; description: « Description from the pinned entry.\nvalue: 1\n")
+        descriptor_only = package(
+            cache, "description", "1.0.0", "value: 1\n", descriptor='description: "Descriptor fallback."\n',
+        )
+        external = base / "external.md"
+        external.write_text("Do not read this linked README.\n", encoding="utf-8")
+        (descriptor_only.parent / "README.md").symlink_to(external)
+
+        cases = [
+            ('import {fixture}!', readme_package, "Readme description for the package. Continued on the next line."),
+            ('import "fixture"!', readme_package, "Readme description for the package. Continued on the next line."),
+            ('import.version:1.0.0 "fixture"!', older, "Description from the pinned entry."),
+            ('import {fixture/reporter}!', reporter, "Render reports without changing results."),
+            ('import "fixture/formatter"!', formatter, "Module README description."),
+            ('import {description}!', descriptor_only, "Descriptor fallback."),
+            ('import {fixture/unlisted}!', None, None),
+            ('import {fixture/../external}!', None, None),
+            ('print "fixture"', None, None),
+        ]
+        messages = [opened(uri, "\n".join(source for source, _, _ in cases))]
+        for line, (source, _, _) in enumerate(cases):
+            column = source.index("fixture" if "fixture" in source else "description")
+            if "fixture/" in source:
+                column += len("fixture/")
+            messages.extend([
+                {"id": 10 + line, "method": "textDocument/hover", "params": {
+                    "textDocument": {"uri": uri}, "position": {"line": line, "character": column},
+                }},
+                definition(30 + line, uri, line, column),
+            ])
+        results = exchange(
+            workspace, messages, env={**os.environ, "HOME": str(test_home)}, rootUri=workspace.as_uri(),
+        )
+
+        for line, (source, target, description) in enumerate(cases):
+            hover = results[10 + line]
+            destination = results[30 + line]
+            if target is None:
+                assert hover is None and destination is None, (source, hover, destination)
+                continue
+            assert hover["contents"]["kind"] == "markdown"
+            assert hover["contents"]["value"].endswith("\n\n" + description), hover
+            assert hover["range"]["start"]["line"] == line
+            assert hover["range"]["end"]["character"] == source.index("!")
+            assert destination == location(target.as_uri(), 0, 0, 0), destination
+        assert results[12]["contents"]["value"].startswith("`fixture` · `1.0.0`")
+        assert results[13]["contents"]["value"].startswith("`fixture/reporter` · `2.0.0`")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="artsp-packages.") as directory:
         base = Path(directory)
@@ -152,7 +231,8 @@ def main():
         )
         assert standard_client[1] == []
 
-    print("ArtSP installed package export and filesystem boundary tests passed")
+    package_import_navigation()
+    print("ArtSP installed package navigation, documentation, and filesystem boundary tests passed")
 
 
 if __name__ == "__main__":

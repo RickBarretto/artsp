@@ -71,11 +71,20 @@ mimetype "image.png"
 ArtSP reads the installed spec or `info.art` for the entry path. It indexes
 top-level declarations and methods exposed through explicit module exports.
 
-Navigation supports single literal package names, exact `.version:` pins,
-and `.min.version:` constraints. By default it prefers the newest installed
-stable release. Namespace imports, package parts, and dynamic exports are
-outside this lookup. ArtSP leaves package descriptors and source unevaluated
-and performs no downloads.
+Hover over `"mimetypes"` or `{mimetypes}` in an import to see the installed
+version and a short description. ArtSP uses the README introduction when
+available, then source comments or the descriptor description. Press
+<kbd>Ctrl</kbd> and click the import name to open the entry file.
+
+Package parts declared in `info.art` work the same way. For example, with
+`bdd` installed, `import {bdd/reporter}!` shows the reporter's own documentation
+and opens its source. ArtSP uses module-specific Markdown or source comments.
+
+Navigation supports literal package names, exact `.version:` pins, and
+`.min.version:` constraints. By default it prefers the newest installed
+stable release. Namespace imports and dynamic exports are outside this
+lookup. ArtSP leaves package descriptors and source unevaluated and performs
+no downloads.
 
 When a package or requested version is missing, ArtSP shows a hint on the
 import. With the companion development client, press <kbd>Ctrl+.</kbd> and

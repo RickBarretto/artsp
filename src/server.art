@@ -13,6 +13,7 @@ import ./{providers/code-actions.art}!
 import ./{providers/completion.art}!
 import ./{providers/document-symbols.art}!
 import ./{providers/hover.art}!
+import ./{providers/package-hover.art}!
 
 catalog: buildBuiltinIndex builtinNames
 hoverAliases: buildHoverAliases catalog
@@ -139,20 +140,29 @@ dispatch: function [message][
                 source: get documents uri
                 cursor: positionIndex source params\position
                 if integer? cursor [
-                    declaration: sourceDefinition source cursor
-                    if dictionary? declaration [
-                        start: documentPosition source declaration\start
-                        end: documentPosition source (declaration\start + declaration\length)
-                        result: #[uri: uri range: #[start: start end: end]]
-                    ]
-                    if and? null? result not? empty? workspace\roots [
-                        model: sourceIndex source
-                        target: occurrenceAt model\unresolved cursor
-                        if dictionary? target [
-                            localResult: importedDefinition source uri cursor target\name workspace\roots documents
-                            if dictionary? localResult [result: localResult]
-                            if null? localResult [
-                                result: installedPackageDefinition source uri cursor target\name workspace\roots documents packageRoot
+                    spec: packageImportAt source uri cursor workspace\roots documents
+                    switch dictionary? spec [
+                        imported: resolvePackageImport packageRoot spec documents
+                        if dictionary? imported [
+                            origin: #[line: 0 character: 0]
+                            result: #[uri: imported\uri range: #[start: origin end: origin]]
+                        ]
+                    ][
+                        declaration: sourceDefinition source cursor
+                        if dictionary? declaration [
+                            start: documentPosition source declaration\start
+                            end: documentPosition source (declaration\start + declaration\length)
+                            result: #[uri: uri range: #[start: start end: end]]
+                        ]
+                        if and? null? result not? empty? workspace\roots [
+                            model: sourceIndex source
+                            target: occurrenceAt model\unresolved cursor
+                            if dictionary? target [
+                                localResult: importedDefinition source uri cursor target\name workspace\roots documents
+                                if dictionary? localResult [result: localResult]
+                                if null? localResult [
+                                    result: installedPackageDefinition source uri cursor target\name workspace\roots documents packageRoot
+                                ]
                             ]
                         ]
                     ]
@@ -237,27 +247,35 @@ dispatch: function [message][
                 source: get documents uri
                 cursor: positionIndex source params\position
                 if integer? cursor [
-                    aliasTarget: hoverAliasAt source cursor hoverAliases
-                    switch dictionary? aliasTarget [
-                        result: builtinHover aliasTarget\metadata
-                        set result "range" #[start: documentPosition source aliasTarget\start
-                                             end: documentPosition source aliasTarget\end]
+                    spec: packageImportAt source uri cursor workspace\roots documents
+                    switch dictionary? spec [
+                        imported: resolvePackageImport packageRoot spec documents
+                        if dictionary? imported [
+                            result: packageImportHover source spec imported
+                        ]
                     ][
-                        model: sourceIndex source
-                        target: occurrenceAt model\occurrences cursor
-                        switch dictionary? target [
-                            binding: to :string target\binding
-                            if key? model\functions binding [
-                                metadata: get model\functions binding
-                                result: #[contents: #[kind: "plaintext" value: metadata\label]]
-                            ]
+                        aliasTarget: hoverAliasAt source cursor hoverAliases
+                        switch dictionary? aliasTarget [
+                            result: builtinHover aliasTarget\metadata
+                            set result "range" #[start: documentPosition source aliasTarget\start
+                                                 end: documentPosition source aliasTarget\end]
                         ][
-                            line: documentLine source params\position
-                            column: cursorColumn line params\position
-                            left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
-                            right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
-                            word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
-                            if key? catalog word [result: builtinHover get catalog word]
+                            model: sourceIndex source
+                            target: occurrenceAt model\occurrences cursor
+                            switch dictionary? target [
+                                binding: to :string target\binding
+                                if key? model\functions binding [
+                                    metadata: get model\functions binding
+                                    result: #[contents: #[kind: "plaintext" value: metadata\label]]
+                                ]
+                            ][
+                                line: documentLine source params\position
+                                column: cursorColumn line params\position
+                                left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
+                                right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
+                                word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
+                                if key? catalog word [result: builtinHover get catalog word]
+                            ]
                         ]
                     ]
                 ]
