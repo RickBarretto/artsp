@@ -265,10 +265,10 @@ def main():
     hover = replies[2]["contents"]
     assert hover["kind"] == "markdown"
     markdown = hover["value"]
-    assert markdown.startswith("```arturo\nappend collection :char :string")
+    assert markdown.startswith("Library Collections · Alias `++` (infix)\n\n```arturo\nappend collection :char :string")
     assert "\n       value :any\n       ~> :string :binary" in markdown
     assert "\n```\n\nappend value to given collection" in markdown
-    assert "Collections · Alias `++` (infix) · [View source]" in markdown
+    assert markdown.split("\n\n")[-1].startswith("[View source](<https://")
     assert "**Examples**\n\n```arturo\n" in markdown
     assert markdown.count("```arturo") == 2
     assert all(f"**{section}**" not in markdown for section in
@@ -282,13 +282,14 @@ def main():
 
     constant_hover = replies[51]["contents"]["value"]
     assert "```arturo\ntrue :logical\n```" in constant_hover
-    assert "Logic · [View source]" in constant_hover
+    assert constant_hover.startswith("Library Logic\n\n")
     assert "| Attribute |" not in constant_hover
     assert all(f"**{section}**" not in constant_hover for section in
                ("Parameters", "Attributes", "Returns", "Examples"))
 
     replace_hover = replies[52]["contents"]["value"]
     assert replace_hover.startswith(
+        "Library Strings\n\n"
         "```arturo\n"
         "replace string :string :literal :pathliteral\n"
         "        match :string :regex :block\n"
