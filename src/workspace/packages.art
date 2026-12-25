@@ -55,10 +55,13 @@ packageImports: function [source cursor][
         if (last last token) >= cursor [continue]
         name: packageLiteral first token
         if not? string? name [continue]
-        if empty? match name {/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\z/} [continue]
+        if empty? match name {/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}(?:\/[A-Za-z0-9][A-Za-z0-9_-]{0,127})?\z/} [continue]
+        segments: split.by: "/" name
+        name: first segments
+        part: switch (size segments) = 2 [last segments][null]
         finish: 1 + last last token
         if and? prefix? (first token) "'" suffix? (first token) "!" [dec 'finish]
-        append 'imports #[name: name version: versionText minimum: minimum
+        append 'imports #[name: name part: part version: versionText minimum: minimum
                           start: first last token end: finish]
         if (size imports) >= 32 [break]
     ]
@@ -106,49 +109,94 @@ installedPackageVersion: function [directory spec][
     switch null? preferred [preview][preferred]
 ]
 
-packageEntry: function [descriptor][
-    if null? descriptor [return "main.art"]
-    if (size descriptor) > 65536 [return null]
+packageDescriptorField: function [descriptor field][
+    if not? string? descriptor [return null]
+    if (size descriptor) > 65536 [return false]
     tokens: select (definitionTokens descriptor) 'entry [(first first entry) <> ';']
     count: size tokens
     ends: blockEnds tokens
-    entryPath: null
+    position: null
     loop (topLevelIndices tokens ends 0 count) 'index [
-        if "entry:" <> first get tokens index [continue]
-        if or? not? null? entryPath (index + 1) >= count [return null]
-        value: get tokens (index + 1)
-        text: first value
-        if not? or? prefix? text {"} prefix? text "{" [return null]
-        entryPath: packageLiteral text
-        if not? string? entryPath [return null]
-        finish: 1 + last last value
-        if finish < size descriptor [
-            tail: slice descriptor finish ((size descriptor) - 1)
-            if empty? match tail {/^[ \t]*(?:[\r\n;]|$)/} [return null]
-        ]
-        if prefix? entryPath "./" [entryPath: drop.times:2 entryPath]
-        if empty? match entryPath {/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*(?:\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)*\z/} [return null]
+        if field <> first get tokens index [continue]
+        if or? not? null? position (index + 1) >= count [return false]
+        position: index + 1
     ]
-    if null? entryPath [return "main.art"]
+    if null? position [return null]
+    #[tokens: tokens ends: ends index: position]
+]
+
+packagePathLiteral: function [text][
+    if not? or? prefix? text {"} prefix? text "{" [return null]
+    entryPath: packageLiteral text
+    if not? string? entryPath [return null]
+    if prefix? entryPath "./" [entryPath: drop.times:2 entryPath]
+    if empty? match entryPath {/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*(?:\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)*\z/} [return null]
     if not? suffix? entryPath ".art" [append 'entryPath ".art"]
     entryPath
+]
+
+packageFieldEndsLine?: function [descriptor token][
+    finish: 1 + last last token
+    if finish >= size descriptor [return true]
+    tail: slice descriptor finish ((size descriptor) - 1)
+    not? empty? match tail {/^[ \t]*(?:[\r\n;]|$)/}
+]
+
+packageEntry: function [descriptor][
+    field: packageDescriptorField descriptor "entry:"
+    if null? field [return "main.art"]
+    if not? dictionary? field [return null]
+    value: get field\tokens field\index
+    if not? packageFieldEndsLine? descriptor value [return null]
+    packagePathLiteral first value
+]
+
+packagePart: function [descriptor part][
+    field: packageDescriptorField descriptor "provides:"
+    if not? dictionary? field [return null]
+    if "#[" <> first get field\tokens field\index [return null]
+    limit: nextBlockEnd field\ends field\index (size field\tokens)
+    if limit >= size field\tokens [return null]
+    if not? packageFieldEndsLine? descriptor (get field\tokens limit) [return null]
+    label: append part ":"
+    found: null
+    loop (topLevelIndices field\tokens field\ends (field\index + 1) limit) 'index [
+        if label <> first get field\tokens index [continue]
+        if or? not? null? found (index + 1) >= limit [return null]
+        found: packagePathLiteral first get field\tokens (index + 1)
+        if null? found [return null]
+        following: index + 2
+        if following < limit [
+            text: first get field\tokens following
+            if empty? match text {/^[A-Za-z_][A-Za-z0-9_?-]*:\z/} [return null]
+        ]
+    ]
+    found
 ]
 
 packageCacheDirectory: function [packageRoot name][
     join @[packageRoot "/cache/" name]
 ]
 
-packageSourcePath: function [packageRoot spec][
+resolvePackageImport: function [packageRoot spec documents][
+    if null? packageRoot [return null]
     directory: packageCacheDirectory packageRoot spec\name
     version: installedPackageVersion directory spec
     if null? version [return null]
     folder: join @[directory "/" version "/"]
+    info: readLocalSource append folder "info.art"
     specPath: join @[packageRoot "/specs/" spec\name "/" version ".art"]
     descriptor: readLocalSource specPath
-    if null? descriptor [descriptor: readLocalSource append folder "info.art"]
-    entryPath: packageEntry descriptor
+    if null? descriptor [descriptor: info]
+    entryPath: switch null? spec\part [packageEntry descriptor][packagePart info spec\part]
     if null? entryPath [return null]
-    append folder entryPath
+    path: append folder entryPath
+    uri: localFileUri path
+    ; Verify the package path even when an open buffer supplies its contents.
+    target: readLocalSource path
+    if not? string? target [return null]
+    if key? documents uri [target: get documents uri]
+    #[folder: folder entry: entryPath uri: uri version: version source: target descriptor: descriptor info: info]
 ]
 
 publicModuleDeclarations: function [tokens ends opening includePrivate][
@@ -227,12 +275,20 @@ workspacePackageImports: function [source sourceUri cursor roots documents][
     directory: first match sourcePath {/^.*\//}
     imports: []
     loop (packageImports source cursor) 'spec [
-        localPath: append directory spec\name
+        importName: switch null? spec\part [spec\name][join @[spec\name "/" spec\part]]
+        localPath: append directory importName
         localSource: append localPath ".art"
         if or? key? documents (localFileUri localSource) or? (file? localSource) (exists? localPath) [continue]
         append 'imports spec
     ]
     imports
+]
+
+packageImportAt: function [source uri cursor roots documents][
+    loop (workspacePackageImports source uri (size source) roots documents) 'spec [
+        if and? cursor >= spec\start cursor < spec\end [return spec]
+    ]
+    null
 ]
 
 missingPackageIssues: function [source uri roots documents packageRoot][
@@ -261,19 +317,14 @@ installedPackageDefinition: function [source sourceUri cursor name roots documen
     seen: #[]
     location: null
     loop (workspacePackageImports source sourceUri cursor roots documents) 'spec [
-        path: packageSourcePath packageRoot spec
-        if null? path [continue]
-        if key? seen path [continue]
-        set seen path true
-        uri: localFileUri path
-        ; Verify the package path even when an open buffer supplies its contents.
-        target: readLocalSource path
-        if not? string? target [continue]
-        if key? documents uri [target: get documents uri]
-        loop (packageDeclarations target) 'declaration [
+        imported: resolvePackageImport packageRoot spec documents
+        if null? imported [continue]
+        if key? seen imported\uri [continue]
+        set seen imported\uri true
+        loop (packageDeclarations imported\source) 'declaration [
             if declaration\name = name [
                 if not? null? location [return null]
-                location: #[uri: uri range: occurrenceRange target declaration]
+                location: #[uri: imported\uri range: occurrenceRange imported\source declaration]
             ]
         ]
     ]

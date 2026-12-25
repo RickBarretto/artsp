@@ -1,0 +1,100 @@
+readmeSummary: function [readme][
+    if not? string? readme [return null]
+    fenced: false
+    loop (split.by:{/\r?\n[ \t]*\r?\n/} readme) 'paragraph [
+        paragraph: strip paragraph
+        if empty? paragraph [continue]
+        lines: split.lines paragraph
+        text: strip first lines
+        if or? prefix? text "```" prefix? text "~~~" [
+            loop lines 'line [
+                line: strip line
+                if or? prefix? line "```" prefix? line "~~~" [fenced: not? fenced]
+            ]
+            continue
+        ]
+        if fenced [continue]
+        if in? (first text) ['#' '<' '[' '!' '>' '|' '-' '+'] [continue]
+        if (size lines) > 1 [
+            if not? empty? match (strip get lines 1) {/^(?:={2,}|-{2,})$/} [continue]
+        ]
+        return strip join.with: " " map lines 'line [strip line]
+    ]
+    null
+]
+
+moduleSummary: function [source][
+    lines: []
+    loop split.lines source 'line [
+        line: strip line
+        if empty? line [
+            if not? empty? lines [break]
+            continue
+        ]
+        if not? empty? match line {/^(?:[A-Za-z_][A-Za-z0-9_?!-]*:[ \t]*|export[ \t]+)module[ \t]+(?:\[|::)$/} [
+            if not? empty? lines [break]
+            continue
+        ]
+        if not? prefix? line ";" [break]
+        text: strip replace line {/^;+/} ""
+        if empty? text [continue]
+        if prefix? text "description:" [
+            description: strip drop.times:12 text
+            if prefix? description "«" [description: strip drop description]
+            if not? empty? description [return description]
+        ]
+        if not? empty? match text {/^(?:[A-Za-z][A-Za-z0-9_-]*:|[-=*]{3,})/} [continue]
+        append 'lines text
+    ]
+    switch empty? lines [null][join.with: " " lines]
+]
+
+packageDescriptorSummary: function [descriptor][
+    field: packageDescriptorField descriptor "description:"
+    if not? dictionary? field [return null]
+    token: first get field\tokens field\index
+    if not? or? prefix? token {"} prefix? token "{" [return null]
+    packageLiteral token
+]
+
+escapePackageSummary: function [summary][
+    summary: strip replace summary {/\s+/} " "
+    if (size summary) > 520 [summary: append (take summary 517) "..."]
+    escaped: ""
+    loop summary 'letter [
+        if in? letter ['\\' '`' '*' '_' '[' ']' '<' '>' '~' '&'] [append 'escaped "\\"]
+        append 'escaped letter
+    ]
+    escaped
+]
+
+packageImportHover: function [source spec imported][
+    label: spec\name
+    summary: null
+    switch null? spec\part [
+        summary: readmeSummary readLocalSource append imported\folder "README.md"
+    ][
+        label: join @[label "/" spec\part]
+        stem: take imported\entry ((size imported\entry) - 4)
+        summary: readmeSummary readLocalSource join @[imported\folder stem ".md"]
+        if and? null? summary suffix? imported\entry "/main.art" [
+            folder: first match imported\entry {/^.*\//}
+            summary: readmeSummary readLocalSource join @[imported\folder folder "README.md"]
+        ]
+        if null? summary [
+            summary: readmeSummary readLocalSource join @[imported\folder "docs/" spec\part ".md"]
+        ]
+    ]
+    if null? summary [summary: moduleSummary imported\source]
+    if and? null? summary null? spec\part [
+        summary: packageDescriptorSummary imported\descriptor
+        if null? summary [summary: packageDescriptorSummary imported\info]
+    ]
+    value: join @["`" label "` · `" imported\version "`"]
+    if string? summary [
+        escaped: escapePackageSummary summary
+        if not? empty? escaped [append 'value append "\n\n" escaped]
+    ]
+    #[contents: #[kind: "markdown" value: value]
+      range: #[start: documentPosition source spec\start end: documentPosition source spec\end]]
+]
