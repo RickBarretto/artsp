@@ -23,7 +23,7 @@ def definition(request, uri, line, column):
     }}
 
 
-def exchange(workspace, messages, *, env=None, **initialize):
+def exchange(workspace, messages, *, env=None, notifications=None, **initialize):
     messages = [
         {"id": 0, "method": "initialize", "params": initialize},
         *messages,
@@ -45,6 +45,8 @@ def exchange(workspace, messages, *, env=None, **initialize):
         if "id" in message:
             assert "error" not in message, message
             responses[message["id"]] = message["result"]
+        elif notifications is not None:
+            notifications.append(message)
     return responses
 
 

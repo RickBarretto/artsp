@@ -46,6 +46,7 @@ def main():
         )
         older = package(cache, "fixture", "1.2.0", "fromPackage: function [x][x]\n")
         preview = package(cache, "fixture", "2.0.0-rc.1", "\nfromPackage: function [x][x]\n")
+        custom = package(cache, "fixture", "3.0.0-custom.2+build-tag", "fromPackage: 3\n")
         package(cache, "fixture", "not-a-version", "fromPackage: 0\n")
         second = package(
             cache, "second", "1.0.0", "api: module [\n  fromPackage: method.public [x][x]\n]\nexport api!\n",
@@ -92,6 +93,8 @@ def main():
             (18, 'import "shadow"!\nprint fromPackage 1', 1, None),
             (19, 'import.version:99.0.0 "fixture"!\nprint fromPackage 1', 1, None),
             (20, 'import "https://example.invalid/fixture"!\nprint fromPackage 1', 1, None),
+            (23, 'import.version:3.0.0-custom.2+build-tag "fixture"!\nprint fromPackage 1',
+             1, location(custom.as_uri(), 0, 0, 11)),
             (21, 'import "fixture"!\nfromPackage: 2\nprint fromPackage', 2, location(uri, 1, 0, 11)),
         ]
         messages = []
@@ -111,6 +114,43 @@ def main():
         assert not (workspace / "descriptor-marker.txt").exists()
         assert not (workspace / "source-marker.txt").exists()
         assert not (cache / "missing").exists()
+
+        missing = 'import.version:4.0.0-local.2+custom "fixture"!\n'
+        name_start = missing.index('"')
+        name_end = missing.rindex('"') + 1
+        span = location(uri, 0, name_start, name_end - name_start)["range"]
+        issue = {
+            "range": span, "source": "ArtSP", "severity": 4, "code": "missing-package",
+            "message": "Arturo package fixture 4.0.0-local.2+custom is not installed. "
+                       "Run `arturo --package install fixture 4.0.0-local.2+custom` to install it.",
+            "data": {"version": 1},
+        }
+        action = {
+            "id": 1, "method": "textDocument/codeAction",
+            "params": {"textDocument": {"uri": uri}, "range": span,
+                       "context": {"diagnostics": [issue], "only": ["quickfix"]}},
+        }
+        notifications = []
+        response = exchange(
+            workspace,
+            [opened(uri, missing), action, {"method": "artsp/packagesChanged"}, change(uri, 2, {"text": normal}),
+             {**action, "id": 2}],
+            env=environment, notifications=notifications, rootUri=workspace.as_uri(),
+            initializationOptions={"packageInstallQuickFix": True},
+        )
+        title = "Install Arturo package fixture 4.0.0-local.2+custom"
+        assert response[1] == [{
+            "title": title, "kind": "quickfix", "diagnostics": [issue],
+            "command": {"title": title, "command": "arturo.package.installFromArtSP",
+                        "arguments": ["fixture", "4.0.0-local.2+custom"]},
+        }], response
+        assert response[2] == []
+        assert all(issue in message["params"]["diagnostics"] for message in notifications[:2])
+        assert not any(item["code"] == "missing-package" for item in notifications[-1]["params"]["diagnostics"])
+        standard_client = exchange(
+            workspace, [opened(uri, missing), action], env=environment, rootUri=workspace.as_uri(),
+        )
+        assert standard_client[1] == []
 
     print("ArtSP installed package export and filesystem boundary tests passed")
 

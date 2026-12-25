@@ -27,7 +27,8 @@ See the [changelog](CHANGELOG.md) for preview behavior and limits.
 - [x] Follow transitive local imports with cycle detection.
 - [x] Go to Definition for literal installed package imports. Read descriptors
   and exports from source without executing them or downloading packages.
-- [ ] Report unresolved package imports.
+- [x] Hint when a literal package or requested version is missing. Offer an
+  install Quick Fix in the companion VS Code development client.
 - [ ] Extend completion, hover, navigation, and workspace symbols to indexed
   files. Enable cross-file rename and call hierarchy where resolution is clear.
 - [ ] Improve expression boundaries and scope recovery for attributes, aliases,
