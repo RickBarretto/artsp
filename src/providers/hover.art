@@ -26,15 +26,14 @@ builtinHover: function [metadata][
     if metadata\type <> :function [
         append 'signature join @[" " hoverTypes @[metadata\type]]
     ]
-    header: []
-    if key? metadata "module" [append 'header join @["Library " metadata\module]]
+    details: []
+    if key? metadata "module" [append 'details join @["Library " metadata\module]]
     if key? metadata "alias" [
         notation: switch and? key? metadata "infix?" (get metadata "infix?") [" (infix)"][""]
-        append 'header join @["Alias `" metadata\alias "`" notation]
+        append 'details join @["Alias `" metadata\alias "`" notation]
     ]
-    sections: []
-    if not? empty? header [append 'sections join.with: " · " header]
-    append 'sections hoverCode signature
+    sections: @[hoverCode signature]
+    if not? empty? details [append 'sections join.with: " · " details]
 
     if key? metadata "description" [
         if not? empty? metadata\description [append 'sections metadata\description]
@@ -54,7 +53,7 @@ builtinHover: function [metadata][
         examples: select metadata\example 'example [not? empty? strip example]
         if not? empty? examples [
             append 'sections "**Examples**"
-            append 'sections hoverCode join.with: "\n\n" examples
+            loop examples 'example [append 'sections hoverCode example]
         ]
     ]
     if key? metadata "source" [
