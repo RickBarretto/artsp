@@ -272,15 +272,18 @@ def main():
     assert "**Examples**\n\n```arturo\n" in markdown
     assert markdown.count("```arturo") == 2
     assert all(f"**{section}**" not in markdown for section in
-               ("Parameters", "Attributes", "Returns"))
+               ("Parameters", "Returns"))
+    assert "| Attribute |" not in markdown
 
     join_hover = replies[50]["contents"]["value"]
-    assert "**Attributes**\n\n- `.with` — `:char :string` — use given separator" in join_hover
-    assert "- `.lines` — `:logical`" in join_hover
+    assert "| Attribute | Types | Description |\n| --- | --- | --- |" in join_hover
+    assert "| `.with` | `:char :string` | use given separator |" in join_hover
+    assert "| `.lines` | `:logical` |" in join_hover
 
     constant_hover = replies[51]["contents"]["value"]
     assert "```arturo\ntrue :logical\n```" in constant_hover
     assert "Logic · [View source]" in constant_hover
+    assert "| Attribute |" not in constant_hover
     assert all(f"**{section}**" not in constant_hover for section in
                ("Parameters", "Attributes", "Returns", "Examples"))
 
