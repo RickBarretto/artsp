@@ -111,6 +111,8 @@ def main():
                             (16, 6, 4), (17, 7, 9), (18, 8, 7)]),
         *document_requests("textDocument/definition", "untitled:right-edge",
                            "price: 100\nprint price", [(19, 1, 11)]),
+        *document_requests("textDocument/hover", "untitled:builtin-hover",
+                           "join.with:\ntrue", [(50, 0, 2), (51, 1, 2)]),
         *document_requests("textDocument/hover", "untitled:local-hover",
                            "price: 100\nprint price\nunknown", [(20, 1, 8), (21, 2, 2)]),
         *document_requests("textDocument/prepareRename", "untitled:rename",
@@ -260,9 +262,33 @@ def main():
         assert "error" not in message, message
         replies[message["id"]] = message["result"]
     assert replies[1]["capabilities"]["hoverProvider"]
-    assert "append" in replies[2]["contents"]["value"].lower()
-    assert {item["label"] for item in completion_items(replies[3])} == {"import", "export", "memoize", "inline"}
-    assert "price" in {item["label"] for item in completion_items(replies[5])}
+    hover = replies[2]["contents"]
+    assert hover["kind"] == "markdown"
+    markdown = hover["value"]
+    assert markdown.startswith("```arturo\nappend collection value\n```")
+    assert "append value to given collection" in markdown
+    assert "`:function` · Collections" in markdown
+    assert "**Alias** `++` (infix)" in markdown
+    assert "**Parameters**\n\n- `collection` — `:char` | `:string`" in markdown
+    assert "- `value` — `:any`" in markdown
+    assert "**Returns** `:string` | `:binary`" in markdown
+    assert "**Examples**\n\n```arturo\n" in markdown
+    assert "[View source](<https://github.com/arturo-lang/arturo/" in markdown
+    assert "**Attributes**" not in markdown
+
+    join_hover = replies[50]["contents"]["value"]
+    assert "**Attributes**\n\n- `.with` — `:char` | `:string` — use given separator" in join_hover
+    assert "- `.lines` — `:logical`" in join_hover
+
+    constant_hover = replies[51]["contents"]["value"]
+    assert "```arturo\ntrue\n```" in constant_hover
+    assert "`:logical` · Logic" in constant_hover
+    assert all(f"**{section}**" not in constant_hover for section in
+               ("Parameters", "Attributes", "Returns", "Examples"))
+    assert replies[20] is None
+    assert replies[21] is None
+    assert {item["label"] for item in replies[3]} == {"import", "export", "memoize", "inline"}
+    assert "price" in {item["label"] for item in replies[5]}
     assert replies[1]["capabilities"]["textDocumentSync"]["change"] == 2
     updated = {item["label"] for item in completion_items(replies[6])}
     assert {"total", "amount"} <= updated
