@@ -33,6 +33,19 @@ declaredFunctionLabel: function [tokens shape name][
     join.with: " " parameters
 ]
 
+literalAssignmentType: function [tokens index][
+    count: size tokens
+    if index >= count [return null]
+    typeName: literalSourceType first get tokens index
+    if null? typeName [return null]
+    following: index + 1
+    if following < count [
+        token: first get tokens following
+        if not? or? (isDefinitionName token) (or? suffix? token ":" in? token ["]" ")"]) [return null]
+    ]
+    typeName
+]
+
 sourceIndex: function [source][
     if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: []]]
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
@@ -121,7 +134,8 @@ sourceIndex: function [source][
             ]
             if and? not? known null? scope\owner [
                 append 'declarations #[name: name kind: 13 start: declarationStart
-                                       end: (1 + last span) parent: null]
+                                       end: (1 + last span) parent: null
+                                       valueType: literalAssignmentType tokens (index + 1)]
             ]
         ]
         if isDefinitionName text [

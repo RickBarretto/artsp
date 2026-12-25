@@ -18,10 +18,7 @@ singleParameterTypes: function [tokens ends shape][
 
 simpleOperandType: function [token parameters][
     if key? parameters token [return get parameters token]
-    if not? empty? match token {/^-?[0-9]+$/} [return ":integer"]
-    if not? empty? match token {/^-?[0-9]+\.[0-9]+$/} [return ":floating"]
-    if and? (size token) >= 2 [and? prefix? token {"} suffix? token {"}] [return ":string"]
-    null
+    literalSourceType token
 ]
 
 simpleFunctionReturn: function [tokens ends shape][

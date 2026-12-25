@@ -108,3 +108,10 @@ markFlowBlocks: function [tokens ends executable start roles][
         index: expressionEnd tokens ends index
     ]
 ]
+
+literalSourceType: function [token][
+    if not? empty? match token {/^-?[0-9]+$/} [return ":integer"]
+    if not? empty? match token {/^-?[0-9]+\.[0-9]+$/} [return ":floating"]
+    if and? (size token) >= 2 [and? prefix? token {"} suffix? token {"}] [return ":string"]
+    null
+]
