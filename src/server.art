@@ -2,6 +2,7 @@ builtinNames: keys symbols
 import ./{analysis/source.art}!
 import ./{analysis/expressions.art}!
 import ./{analysis/definitions.art}!
+import ./{analysis/return-types.art}!
 import ./{analysis/signatures.art}!
 import ./{analysis/diagnostics.art}!
 import ./{protocol/transport.art}!
@@ -11,13 +12,13 @@ import ./{workspace/source-index.art}!
 import ./{workspace/imports.art}!
 import ./{workspace/packages.art}!
 import ./{providers/code-actions.art}!
-import ./{providers/completion.art}!
 import ./{providers/document-symbols.art}!
 import ./{providers/workspace-symbols.art}!
 import ./{providers/hover.art}!
 import ./{providers/documentation-links.art}!
 import ./{providers/package-hover.art}!
 import ./{providers/imported-hover.art}!
+import ./{providers/completion.art}!
 
 catalog: buildBuiltinIndex builtinNames
 hoverAliases: buildHoverAliases catalog
@@ -81,11 +82,10 @@ resolveImportOperand: function [source uri cursor][
 ]
 
 resolveImportedSymbol: function [source uri cursor target][
-    if or? null? target empty? workspace\roots [return null]
-    if not? in? "import" source [return null]
-    local: localImportedDeclaration source uri cursor target\name workspace\roots workspace\documents workspace\index
-    if not? null? local [return local]
-    installedPackageDeclaration source uri cursor target\name workspace\roots workspace\documents packageRoot workspace\index
+    if null? target [return null]
+    lookup: visibleImportedSymbols source uri cursor #[prefix: target\name exact: true] workspace packageRoot
+    if key? lookup\symbols target\name [return get lookup\symbols target\name]
+    null
 ]
 
 dispatch: function [message][
@@ -165,7 +165,7 @@ dispatch: function [message][
             if key? documents uri [
                 source: get documents uri
                 cursor: positionIndex source params\position
-                if integer? cursor [result: sourceCompletion source cursor catalog]
+                if integer? cursor [result: sourceCompletion source uri cursor catalog workspace packageRoot]
             ]
         ]
         "textDocument/signatureHelp" -> do [
@@ -315,7 +315,7 @@ dispatch: function [message][
                                 target: occurrenceAt model\unresolved cursor
                                 imported: resolveImportedSymbol source uri cursor target
                                 switch dictionary? imported [
-                                    result: importedSymbolHover source target imported
+                                    result: importedSymbolHover source target imported workspace\index
                                 ][
                                     line: documentLine source params\position
                                     column: cursorColumn line params\position

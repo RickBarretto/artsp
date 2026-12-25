@@ -1,0 +1,44 @@
+singleParameterTypes: function [tokens ends shape][
+    types: #[]
+    limit: shape\parametersEnd
+    loop (topLevelIndices tokens ends (shape\parametersStart + 1) limit) 'index [
+        name: first get tokens index
+        typeIndex: index + 1
+        if or? not? isDefinitionName name typeIndex >= limit [continue]
+        kind: first get tokens typeIndex
+        if not? in? kind [":integer" ":floating" ":string" ":logical"] [continue]
+        afterType: typeIndex + 1
+        if afterType < limit [
+            if prefix? (first get tokens afterType) ":" [continue]
+        ]
+        set types name kind
+    ]
+    types
+]
+
+simpleOperandType: function [token parameters][
+    if key? parameters token [return get parameters token]
+    if not? empty? match token {/^-?[0-9]+$/} [return ":integer"]
+    if not? empty? match token {/^-?[0-9]+\.[0-9]+$/} [return ":floating"]
+    if and? (size token) >= 2 [and? prefix? token {"} suffix? token {"}] [return ":string"]
+    null
+]
+
+simpleFunctionReturn: function [tokens ends shape][
+    start: shape\bodyStart + 1
+    finish: shape\bodyEnd
+    if or? start >= finish finish >= size tokens [return null]
+    if "return" = first get tokens start [inc 'start]
+    count: finish - start
+    if not? in? count [1 3] [return null]
+
+    parameters: singleParameterTypes tokens ends shape
+    left: simpleOperandType (first get tokens start) parameters
+    if count = 1 [return left]
+    operator: first get tokens (start + 1)
+    if not? in? operator ["+" "-" "*"] [return null]
+    right: simpleOperandType (first get tokens (start + 2)) parameters
+    numeric: [":integer" ":floating"]
+    if not? and? (in? left numeric) (in? right numeric) [return null]
+    switch and? left = ":integer" right = ":integer" [":integer"][":floating"]
+]

@@ -17,6 +17,7 @@ python3 tests/local_imports.py
 python3 tests/packages.py
 python3 tests/workspace_symbols.py
 python3 tests/imported_hover.py
+python3 tests/imported_completion.py
 ~~~~
 
 The stdio test covers initialization, incremental UTF-16 edits, completion,
@@ -111,6 +112,19 @@ For a quick check, put a typed function in `helpers.art` with a leading
 `import ./{helpers}!` and hover over a call to the function. Hover over
 `./{helpers}` itself to see the target file and its opening documentation
 comment. Ctrl-click the import to open the file.
+
+Test completion for imported symbols
+------------------------------------
+
+Put `double: function [value :integer][value * 2]` in `helpers.art`. In
+`main.art`, put `import ./{helpers}!` on the first line and type `dou` on
+the next. Press <kbd>Ctrl+Space</kbd> to see `double` and its signature.
+The detail includes documented return types or types ArtSP can infer from
+simple expressions such as `value * 2`.
+
+The same search follows transitive local imports and the selected versions
+of installed packages. Unsaved buffers take precedence. ArtSP omits names
+that match multiple declarations at the nearest import depth.
 
 Test workspace symbol search
 ----------------------------
