@@ -11,6 +11,7 @@ import ./{workspace/imports.art}!
 import ./{providers/code-actions.art}!
 import ./{providers/completion.art}!
 import ./{providers/document-symbols.art}!
+import ./{providers/hover.art}!
 
 catalog: buildBuiltinIndex builtinNames
 documents: #[]
@@ -220,15 +221,7 @@ dispatch: function [message][
                         left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
                         right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
                         word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
-                        if key? catalog word [
-                            metadata: get catalog word
-                            if key? metadata "description" [
-                                description: get metadata "description"
-                                if string? description [
-                                    result: #[contents: #[kind: "plaintext" value: description]]
-                                ]
-                            ]
-                        ]
+                        if key? catalog word [result: builtinHover get catalog word]
                     ]
                 ]
             ]
