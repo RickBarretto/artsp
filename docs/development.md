@@ -19,6 +19,7 @@ python3 tests/workspace_symbols.py
 python3 tests/imported_hover.py
 python3 tests/imported_completion.py
 python3 tests/cross_file_references.py
+python3 tests/cross_file_rename.py
 ~~~~
 
 The stdio test covers initialization, incremental UTF-16 edits, completion,
@@ -140,6 +141,18 @@ repeat the search to check the updated location.
 ArtSP matches each use to its declaration through the same import lookup
 used for Go to Definition. The search covers indexed workspace files and
 respects package version pins and local shadowing.
+
+Test rename across files
+------------------------
+
+Press <kbd>F2</kbd> on a top-level workspace declaration or an imported use.
+ArtSP prepares one edit for the declaration and its resolved uses. In VS Code,
+edits to open buffers are tied to the document versions ArtSP inspected.
+
+ArtSP rejects the edit when it encounters a conflict, an unresolved import
+or use, a dynamic symbol lookup, or an incomplete workspace scan. The error
+names the file or limit when a scan cannot finish. Installed package
+declarations are read-only for rename.
 
 Test workspace symbol search
 ----------------------------

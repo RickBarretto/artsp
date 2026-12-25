@@ -15,6 +15,7 @@ import ./{providers/code-actions.art}!
 import ./{providers/document-symbols.art}!
 import ./{providers/workspace-symbols.art}!
 import ./{providers/references.art}!
+import ./{providers/workspace-rename.art}!
 import ./{providers/hover.art}!
 import ./{providers/documentation-links.art}!
 import ./{providers/package-hover.art}!
@@ -23,7 +24,7 @@ import ./{providers/completion.art}!
 
 catalog: buildBuiltinIndex builtinNames
 hoverAliases: buildHoverAliases catalog
-workspace: #[roots: [] documents: #[] versions: #[] index: #[entries: #[]] packageInstallQuickFix: false completionLabelDetails: false]
+workspace: #[roots: [] documents: #[] versions: #[] index: #[entries: #[]] packageInstallQuickFix: false completionLabelDetails: false versionedEdits: false]
 packageRoot: null
 environment: env
 if key? environment "HOME" [
@@ -89,9 +90,9 @@ resolveImportedSymbol: function [source uri cursor target][
     null
 ]
 
-supportsCompletionLabelDetails?: function [params][
+clientCapability?: function [params keys][
     capability: params
-    loop ["capabilities" "textDocument" "completion" "completionItem" "labelDetailsSupport"] 'key [
+    loop keys 'key [
         if not? and? dictionary? capability [key? capability key] [return false]
         capability: get capability key
     ]
@@ -111,7 +112,8 @@ dispatch: function [message][
     case method [
         "initialize" -> do [
             set workspace "roots" workspaceRoots params
-            set workspace "completionLabelDetails" supportsCompletionLabelDetails? params
+            set workspace "completionLabelDetails" clientCapability? params ["capabilities" "textDocument" "completion" "completionItem" "labelDetailsSupport"]
+            set workspace "versionedEdits" clientCapability? params ["capabilities" "workspace" "workspaceEdit" "documentChanges"]
             if key? params "initializationOptions" [
                 options: get params "initializationOptions"
                 if and? dictionary? options [key? options "packageInstallQuickFix"] [
@@ -241,9 +243,17 @@ dispatch: function [message][
                 source: get documents uri
                 cursor: positionIndex source params\position
                 if integer? cursor [
-                    target: occurrenceAt (sourceOccurrences source) cursor
-                    if dictionary? target [
-                        result: #[range: occurrenceRange source target placeholder: target\name]
+                    if not? packageCacheFile? uri packageRoot [
+                        indexed: indexedSource workspace\index uri source
+                        target: occurrenceAt indexed\model\occurrences cursor
+                        if null? target [
+                            use: occurrenceAt indexed\model\unresolved cursor
+                            destination: resolveImportedSymbol source uri cursor use
+                            if and? dictionary? destination [not? packageCacheFile? destination\uri packageRoot] [
+                                if workspaceRenameTarget? destination workspace [target: use]
+                            ]
+                        ]
+                        if dictionary? target [result: #[range: occurrenceRange source target placeholder: target\name]]
                     ]
                 ]
             ]
@@ -254,22 +264,41 @@ dispatch: function [message][
                 source: get documents uri
                 cursor: positionIndex source params\position
                 if integer? cursor [
-                    occurrences: sourceOccurrences source
-                    target: occurrenceAt occurrences cursor
-                    if dictionary? target [
-                        newName: params\newName
-                        errorMessage: renameConflict source target newName catalog occurrences
-                        switch null? errorMessage [
-                            edits: []
-                            loop occurrences 'entry [
-                                if entry\binding = target\binding [
-                                    append 'edits #[range: occurrenceRange source entry newText: newName]
+                    indexed: indexedSource workspace\index uri source
+                    destination: resolvedReference source uri cursor indexed\model workspace packageRoot
+                    if dictionary? destination [
+                        case true [
+                            (packageCacheFile? destination\uri packageRoot) -> do [
+                                errorMessage: "Installed package declarations cannot be renamed."
+                                errorCode: neg 32602
+                            ]
+                            (workspaceRenameTarget? destination workspace) -> do [
+                                outcome: workspaceRename destination params\newName catalog workspace packageRoot
+                                switch key? outcome "error" [
+                                    errorMessage: outcome\error
+                                    errorCode: neg 32602
+                                ][result: outcome\edit]
+                            ]
+                            any -> do [
+                                occurrences: indexed\model\occurrences
+                                target: occurrenceAt occurrences cursor
+                                if dictionary? target [
+                                    newName: params\newName
+                                    errorMessage: renameConflict source target newName catalog occurrences
+                                    switch null? errorMessage [
+                                        edits: []
+                                        loop occurrences 'entry [
+                                            if entry\binding = target\binding [
+                                                append 'edits #[range: occurrenceRange source entry newText: newName]
+                                            ]
+                                        ]
+                                        changes: #[]
+                                        set changes uri edits
+                                        result: #[changes: changes]
+                                    ][errorCode: neg 32602]
                                 ]
                             ]
-                            changes: #[]
-                            set changes uri edits
-                            result: #[changes: changes]
-                        ][errorCode: neg 32602]
+                        ]
                     ]
                 ]
             ]

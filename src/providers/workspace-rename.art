@@ -1,0 +1,136 @@
+packageCacheFile?: function [uri packageRoot][
+    path: localFilePath uri
+    and? (string? path) [and? string? packageRoot [containsPath (append packageRoot "/cache") path]]
+]
+
+workspaceRenameTarget?: function [target workspace][
+    path: localFilePath target\uri
+    if not? and? string? path [inWorkspace? workspace\roots path] [return false]
+    defining: indexedSource workspace\index target\uri target\source
+    loop defining\model\declarations 'declaration [
+        if and? declaration\start = target\declaration\start null? declaration\parent [return true]
+    ]
+    false
+]
+
+recognizedRenameImports: function [file files workspace packageRoot][
+    keywords: #[]
+    sourcePath: localFilePath file\uri
+    loop (literalLocalImports file\source (size file\source)) 'spec [
+        path: localImportPath sourcePath spec\path workspace\roots
+        if not? and? string? path [key? files path] [continue]
+        set keywords (to :string spec\keyword) true
+    ]
+    loop (workspacePackageImports file\source file\uri (size file\source) workspace\roots workspace\documents) 'spec [
+        if not? null? resolvePackageImport packageRoot spec workspace\documents [
+            set keywords (to :string spec\keyword) true
+        ]
+    ]
+    keywords
+]
+
+validateRenameFile: function [file files offsets target newName workspace packageRoot][
+    oldName: target\declaration\name
+    if not? in? oldName file\source [
+        if not? and? in? newName file\source in? "import" file\source [return null]
+        lookup: visibleImportedSymbols file\source file\uri (size file\source)
+            #[prefix: oldName exact: true] workspace packageRoot
+        if not? lookup\complete [return "ArtSP cannot rule out a conflict with an imported name."]
+        if not? key? lookup\symbols oldName [return null]
+        imported: get lookup\symbols oldName
+        if dictionary? imported [
+            if or? (localFilePath imported\uri) <> (localFilePath target\uri)
+                   imported\declaration\start <> target\declaration\start [return null]
+        ]
+    ]
+    indexed: indexedSource workspace\index file\uri file\source
+    if not? indexed\complete [return append "Cannot index this Arturo file: " localFilePath file\uri]
+    tokens: definitionTokens file\source
+    keywords: #[]
+    if in? "import" file\source [keywords: recognizedRenameImports file files workspace packageRoot]
+    known: map indexed\model\occurrences 'occurrence [occurrence\start]
+    originalLabel: append oldName ":"
+    newLabel: append newName ":"
+    literal: append "'" oldName
+    previous: null
+    loop tokens 'token [
+        text: first token
+        if prefix? text ";" [continue]
+        start: first last token
+        if and? text = "import" not? key? keywords (to :string start) [
+            return "A workspace import could not be resolved statically."
+        ]
+        if in? text @[newName newLabel] [return "The new name already occurs in the workspace."]
+        nameLiteral: null
+        if in? previous ["var" "set" "get" "let" "unset" "alias"] [
+            nameLiteral: packageLiteral text
+        ]
+        if and? previous = "var" null? nameLiteral [
+            return "A dynamic symbol lookup prevents a safe workspace rename."
+        ]
+        if oldName = nameLiteral [
+            return "The old name is also used as a literal or a path."
+        ]
+        if or? text = literal (and? in? '\\' text in? oldName (split.by: "\\" text)) [
+            return "The old name is also used as a literal or a path."
+        ]
+        if and? in? text @[oldName originalLabel] not? or? in? start known key? offsets (to :string start) [
+            return "ArtSP cannot resolve every occurrence of the old name."
+        ]
+        previous: text
+    ]
+    if not? empty? offsets [
+        lookup: visibleImportedSymbols file\source file\uri (size file\source)
+            #[prefix: newName exact: true] workspace packageRoot
+        if or? not? lookup\complete key? lookup\symbols newName [
+            return "ArtSP cannot rule out a conflict with an imported name."
+        ]
+    ]
+    null
+]
+
+workspaceRename: function [target newName catalog workspace packageRoot][
+    if not? isDefinitionName newName [return #[error: "Enter a valid Arturo name."]]
+    if newName = target\declaration\name [return #[edit: #[changes: #[]]]]
+    if key? catalog newName [return #[error: "This name is an Arturo built-in."]]
+    snapshot: workspaceSourceSnapshot workspace\roots workspace\documents true
+    if not? snapshot\complete [return #[error: snapshot\problem]]
+    files: snapshot\files
+    targetPath: localFilePath target\uri
+    if not? key? files targetPath [return #[error: "The declaration is outside the indexed workspace."]]
+    defining: get files targetPath
+    if defining\source <> target\source [return #[error: "The declaration changed during rename. Try again."]]
+    locations: referenceLocations target true workspace packageRoot files
+    changes: #[]
+    offsetsByPath: #[]
+    loop locations 'location [
+        path: localFilePath location\uri
+        if not? and? string? path [key? files path] [return #[error: "A reference is outside the indexed workspace."]]
+        file: get files path
+        offset: positionIndex file\source location\range\start
+        finish: positionIndex file\source location\range\end
+        if or? null? offset null? finish [return #[error: "A reference could not be matched to the workspace source."]]
+        if (sourceGap file\source offset finish) <> target\declaration\name [
+            return #[error: "A reference changed during rename. Try again."]
+        ]
+        offsets: switch key? offsetsByPath path [get offsetsByPath path][new #[]]
+        set offsets (to :string offset) true
+        set offsetsByPath path offsets
+        edits: switch key? changes file\uri [get changes file\uri][[]]
+        append 'edits #[range: location\range newText: newName]
+        set changes file\uri edits
+    ]
+    loop keys files 'path [
+        file: get files path
+        offsets: switch key? offsetsByPath path [get offsetsByPath path][#[]]
+        failure: validateRenameFile file files offsets target newName workspace packageRoot
+        if string? failure [return #[error: failure]]
+    ]
+    if not? workspace\versionedEdits [return #[edit: #[changes: changes]]]
+    documentChanges: []
+    loop keys changes 'uri [
+        version: switch key? workspace\versions uri [get workspace\versions uri][null]
+        append 'documentChanges #[textDocument: #[uri: uri version: version] edits: get changes uri]
+    ]
+    #[edit: #[documentChanges: documentChanges]]
+]

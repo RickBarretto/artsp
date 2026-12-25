@@ -6,10 +6,10 @@ indexedSource: function [index uri source][
     ]
     model: #[occurrences: [] unresolved: [] functions: #[] declarations: []]
     if (size source) > 65536 [
-        return #[source: source model: model exports: []]
+        return #[source: source model: model exports: [] complete: false]
     ]
-    discard try [model: sourceIndex source]
-    entry: #[source: source model: model exports: null]
+    failure: try [model: sourceIndex source]
+    entry: #[source: source model: model exports: null complete: null? failure]
     if and? (size entries) >= 512 not? key? entries uri [
         remove.key 'index\entries (first keys entries)
     ]
@@ -22,33 +22,59 @@ inWorkspace?: function [roots path][
     false
 ]
 
-workspaceSourceFiles: function [roots documents][
+incompleteWorkspaceScan: function [snapshot reason][
+    set snapshot "complete" false
+    set snapshot "problem" reason
+    snapshot
+]
+
+workspaceSourceSnapshot: function [roots documents strict][
     files: #[]
-    if empty? roots [return files]
+    snapshot: #[files: files complete: true]
+    if empty? roots [return snapshot]
+    fileLimit: switch strict [4096][512]
+    directoryLimit: switch strict [2048][256]
+    entryLimit: switch strict [32768][4096]
+    sourceSize: 0
     loop keys documents 'uri [
         path: localFilePath uri
         if null? path [continue]
         if not? and? suffix? path ".art" inWorkspace? roots path [continue]
-        if and? exists? path [not? localRegularFile? path] [continue]
-        if not? key? files path [set files path #[uri: uri source: get documents uri]]
-        if (size files) >= 512 [return files]
+        if or? symlink? path [and? exists? path [not? localRegularFile? path]] [continue]
+        if key? files path [continue]
+        if (size files) >= fileLimit [
+            return incompleteWorkspaceScan snapshot join @["Workspace scan reached the file limit (" fileLimit ")."]
+        ]
+        source: get documents uri
+        sourceSize: sourceSize + size source
+        if and? strict sourceSize > 16777216 [
+            return incompleteWorkspaceScan snapshot "Workspace scan reached the source size limit."
+        ]
+        set files path #[uri: uri source: source]
     ]
 
     pending: new roots
     visited: #[]
     cursor: 0
     checked: 0
-    while [and? cursor < size pending cursor < 256][
+    while [and? cursor < size pending cursor < directoryLimit][
         directory: get pending cursor
         inc 'cursor
         if key? visited directory [continue]
         set visited directory true
-        loop sort (listLocalDirectory directory) 'name [
-            if prefix? name "." [continue]
-            if checked >= 4096 [return files]
+        entries: checkedLocalDirectoryEntries directory
+        if not? block? entries [
+            if strict [return incompleteWorkspaceScan snapshot append "Cannot inspect workspace folder: " directory]
+            continue
+        ]
+        loop sort entries 'name [
+            if switch strict [in? name [".git" ".hg" ".svn"]][prefix? name "."] [continue]
+            if checked >= entryLimit [
+                return incompleteWorkspaceScan snapshot join @["Workspace scan reached the directory entry limit (" entryLimit ")."]
+            ]
             inc 'checked
             path: join @[switch directory = "/" [directory][append directory "/"] name]
-            if key? files path [continue]
+            if or? key? files path symlink? path [continue]
             if localDirectory? path [
                 append 'pending path
                 continue
@@ -57,10 +83,28 @@ workspaceSourceFiles: function [roots documents][
             source: null
             discard try [source: readLocalSource path]
             if and? string? source [(size source) =< 65536] [
+                if (size files) >= fileLimit [
+                    return incompleteWorkspaceScan snapshot join @["Workspace scan reached the file limit (" fileLimit ")."]
+                ]
+                sourceSize: sourceSize + size source
+                if and? strict sourceSize > 16777216 [
+                    return incompleteWorkspaceScan snapshot "Workspace scan reached the source size limit."
+                ]
                 set files path #[uri: localFileUri path source: source]
-                if (size files) >= 512 [return files]
+                continue
+            ]
+            if strict [
+                return incompleteWorkspaceScan snapshot append "Cannot index this Arturo file: " path
             ]
         ]
     ]
-    files
+    if cursor < size pending [
+        return incompleteWorkspaceScan snapshot join @["Workspace scan reached the directory limit (" directoryLimit ")."]
+    ]
+    snapshot
+]
+
+workspaceSourceFiles: function [roots documents][
+    snapshot: workspaceSourceSnapshot roots documents false
+    snapshot\files
 ]
