@@ -64,7 +64,7 @@ localImportTargets: function [source sourcePath cursor roots][
     targets
 ]
 
-importedDefinition: function [source sourceUri cursor name roots documents][
+importedDefinition: function [source sourceUri cursor name roots documents index][
     sourcePath: localFilePath sourceUri
     if null? sourcePath [return null]
     roots: select roots 'root [containsPath root sourcePath]
@@ -86,7 +86,8 @@ importedDefinition: function [source sourceUri cursor name roots documents][
             uri: localFileUri path
             target: switch key? documents uri [get documents uri][readLocalSource path]
             if not? string? target [continue]
-            model: sourceIndex target
+            entry: indexedSource index uri target
+            model: entry\model
             loop model\declarations 'declaration [
                 if and? null? declaration\parent declaration\name = name [
                     if not? null? matchLocation [return false]

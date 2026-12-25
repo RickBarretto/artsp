@@ -67,6 +67,14 @@ listLocalDirectory: function [path][
     entries
 ]
 
+localDirectory?: function [path][
+    fd: checkedLocalDescriptor path
+    if null? fd [return false]
+    directory: directory? descriptorPath fd
+    discard closeLocal fd
+    directory
+]
+
 localRegularFile?: function [path][
     fd: checkedLocalDescriptor path
     if null? fd [return false]

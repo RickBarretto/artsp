@@ -29,8 +29,10 @@ See the [changelog](CHANGELOG.md) for preview behavior and limits.
   and exports from source without executing them or downloading packages.
 - [x] Hint when a literal package or requested version is missing. Offer an
   install Quick Fix in the companion VS Code development client.
-- [ ] Extend completion, hover, navigation, and workspace symbols to indexed
-  files. Enable cross-file rename and call hierarchy where resolution is clear.
+- [x] Search workspace declarations and imported package exports through
+  Workspace Symbols.
+- [ ] Extend completion, hover, and references to indexed files. Enable
+  cross-file rename and call hierarchy where resolution is clear.
 - [ ] Improve expression boundaries and scope recovery for attributes, aliases,
   infix expressions, executable blocks, and pipelines.
 
