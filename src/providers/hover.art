@@ -1,5 +1,5 @@
 hoverTypes: function [types][
-    join.with: " | " map types 'kind [append ":" to :string kind]
+    join.with: " " map types 'kind [append ":" to :string kind]
 ]
 
 hoverCode: function [source][
