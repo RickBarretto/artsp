@@ -17,6 +17,7 @@ import ./{providers/workspace-symbols.art}!
 import ./{providers/hover.art}!
 import ./{providers/documentation-links.art}!
 import ./{providers/package-hover.art}!
+import ./{providers/imported-hover.art}!
 
 catalog: buildBuiltinIndex builtinNames
 hoverAliases: buildHoverAliases catalog
@@ -64,6 +65,27 @@ publishDiagnostics: function [uri version source][
     ]
     sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"
                   params: #[uri: uri version: version diagnostics: diagnostics]]
+]
+
+resolveImportOperand: function [source uri cursor][
+    if or? empty? workspace\roots not? in? "import" source [return null]
+    localSpec: localImportAt source uri cursor workspace\roots
+    if dictionary? localSpec [
+        return #[relative: true spec: localSpec target: readLocalImport localSpec\target workspace\documents]
+    ]
+    packageSpec: packageImportAt source uri cursor workspace\roots workspace\documents
+    if dictionary? packageSpec [
+        return #[relative: false spec: packageSpec target: resolvePackageImport packageRoot packageSpec workspace\documents]
+    ]
+    null
+]
+
+resolveImportedSymbol: function [source uri cursor target][
+    if or? null? target empty? workspace\roots [return null]
+    if not? in? "import" source [return null]
+    local: localImportedDeclaration source uri cursor target\name workspace\roots workspace\documents workspace\index
+    if not? null? local [return local]
+    installedPackageDeclaration source uri cursor target\name workspace\roots workspace\documents packageRoot workspace\index
 ]
 
 dispatch: function [message][
@@ -160,9 +182,9 @@ dispatch: function [message][
                 source: get documents uri
                 cursor: positionIndex source params\position
                 if integer? cursor [
-                    spec: packageImportAt source uri cursor workspace\roots documents
-                    switch dictionary? spec [
-                        imported: resolvePackageImport packageRoot spec documents
+                    operand: resolveImportOperand source uri cursor
+                    switch dictionary? operand [
+                        imported: operand\target
                         if dictionary? imported [
                             origin: #[line: 0 character: 0]
                             result: #[uri: imported\uri range: #[start: origin end: origin]]
@@ -175,14 +197,12 @@ dispatch: function [message][
                             result: #[uri: uri range: #[start: start end: end]]
                         ]
                         if and? null? result not? empty? workspace\roots [
-                            model: sourceIndex source
-                            target: occurrenceAt model\unresolved cursor
-                            if dictionary? target [
-                                localResult: importedDefinition source uri cursor target\name workspace\roots documents workspace\index
-                                if dictionary? localResult [result: localResult]
-                                if null? localResult [
-                                    result: installedPackageDefinition source uri cursor target\name workspace\roots documents packageRoot workspace\index
-                                ]
+                            entry: indexedSource workspace\index uri source
+                            target: occurrenceAt entry\model\unresolved cursor
+                            imported: resolveImportedSymbol source uri cursor target
+                            if dictionary? imported [
+                                result: #[uri: imported\uri
+                                          range: occurrenceRange imported\source imported\declaration]
                             ]
                         ]
                     ]
@@ -267,11 +287,13 @@ dispatch: function [message][
                 source: get documents uri
                 cursor: positionIndex source params\position
                 if integer? cursor [
-                    spec: packageImportAt source uri cursor workspace\roots documents
-                    switch dictionary? spec [
-                        imported: resolvePackageImport packageRoot spec documents
+                    operand: resolveImportOperand source uri cursor
+                    switch dictionary? operand [
+                        imported: operand\target
                         if dictionary? imported [
-                            result: packageImportHover source spec imported
+                            result: switch operand\relative [
+                                relativeImportHover source operand\spec imported
+                            ][packageImportHover source operand\spec imported]
                         ]
                     ][
                         aliasTarget: hoverAliasAt source cursor hoverAliases
@@ -280,7 +302,8 @@ dispatch: function [message][
                             set result "range" #[start: documentPosition source aliasTarget\start
                                                  end: documentPosition source aliasTarget\end]
                         ][
-                            model: sourceIndex source
+                            entry: indexedSource workspace\index uri source
+                            model: entry\model
                             target: occurrenceAt model\occurrences cursor
                             switch dictionary? target [
                                 binding: to :string target\binding
@@ -289,12 +312,18 @@ dispatch: function [message][
                                     result: #[contents: #[kind: "plaintext" value: metadata\label]]
                                 ]
                             ][
-                                line: documentLine source params\position
-                                column: cursorColumn line params\position
-                                left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
-                                right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
-                                word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
-                                if key? catalog word [result: builtinHover get catalog word]
+                                target: occurrenceAt model\unresolved cursor
+                                imported: resolveImportedSymbol source uri cursor target
+                                switch dictionary? imported [
+                                    result: importedSymbolHover source target imported
+                                ][
+                                    line: documentLine source params\position
+                                    column: cursorColumn line params\position
+                                    left: match (take line column) {/[A-Za-z_][A-Za-z0-9_?!-]*$/}
+                                    right: match (switch column >= size line [""][slice line column ((size line) - 1)]) {/^[A-Za-z0-9_?!-]+/}
+                                    word: join @[switch empty? left [""][first left] switch empty? right [""][first right]]
+                                    if key? catalog word [result: builtinHover get catalog word]
+                                ]
                             ]
                         ]
                     ]

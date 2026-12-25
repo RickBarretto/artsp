@@ -1,3 +1,11 @@
+relativeImportLiteral: function [text][
+    if (size text) =< 2 [return null]
+    if or? (and? prefix? text "{" suffix? text "}") (and? prefix? text {"} suffix? text {"}) [
+        return slice text 1 ((size text) - 2)
+    ]
+    null
+]
+
 literalLocalImports: function [source cursor][
     imports: []
     if (size source) > 65536 [return imports]
@@ -6,65 +14,93 @@ literalLocalImports: function [source cursor][
     count: size tokens
     loop (topLevelIndices tokens ends 0 count) 'index [
         entry: get tokens index
-        text: first entry
         if (first last entry) >= cursor [break]
-        if text <> "import" [continue]
+        if (first entry) <> "import" [continue]
         if (index + 1) >= count [continue]
-        argument: first get tokens (index + 1)
+        token: get tokens (index + 1)
+        argument: first token
+        start: first last token
         path: null
         if and? argument = "relative" (index + 2) < count [
-            quoted: first get tokens (index + 2)
-            if and? prefix? quoted {"} suffix? quoted {"} [
-                if (size quoted) > 2 [path: slice quoted 1 ((size quoted) - 2)]
-            ]
+            token: get tokens (index + 2)
+            start: first last token
+            path: relativeImportLiteral first token
         ]
         if and? argument = "." (index + 3) < count [
-            dot: get tokens (index + 1)
             slash: get tokens (index + 2)
             quoted: get tokens (index + 3)
-            if and? "/" = first slash (first last slash) = (1 + last last dot) [
+            if and? "/" = first slash (first last slash) = (start + 1) [
                 if (first last quoted) = (1 + last last slash) [
-                    literal: first quoted
-                    if and? prefix? literal "{" suffix? literal "}" [
-                        if (size literal) > 2 [path: slice literal 1 ((size literal) - 2)]
-                    ]
+                    token: quoted
+                    path: relativeImportLiteral first token
                 ]
             ]
         ]
-        if not? null? path [
-            if and? empty? match path {/[\\:\r\n]/} not? prefix? path "/" [
-                if not? in? (to :char 0) path [
-                    if not? in? path imports [append 'imports path]
-                    if (size imports) >= 32 [break]
-                ]
-            ]
+        if null? path [
+            path: relativeImportLiteral argument
+            if not? string? path [continue]
+            if not? or? (prefix? path "./") (prefix? path "../") [continue]
         ]
+        if not? empty? match path {/[\\:\r\n]/} [continue]
+        if or? prefix? path "/" in? (to :char 0) path [continue]
+        append 'imports #[path: path start: start end: 1 + last last token]
     ]
     imports
 ]
 
-localImportTargets: function [source sourcePath cursor roots][
+localImportPath: function [sourcePath relativePath roots][
+    basename: last split.by: "/" relativePath
+    if empty? basename [return null]
+    if not? suffix? basename ".art" [
+        if in? '.' basename [return null]
+        relativePath: append relativePath ".art"
+    ]
     directory: first match sourcePath {/^.*\//}
+    targetPath: normalize append directory relativePath
+    loop roots 'root [
+        if and? containsPath root sourcePath containsPath root targetPath [return targetPath]
+    ]
+    null
+]
+
+localImportTargets: function [source sourcePath cursor roots][
     targets: []
-    loop (literalLocalImports source cursor) 'relativePath [
-        basename: last split.by: "/" relativePath
-        if empty? basename [continue]
-        if not? suffix? basename ".art" [
-            if in? '.' basename [continue]
-            relativePath: append relativePath ".art"
-        ]
-        targetPath: normalize append directory relativePath
-        loop roots 'root [
-            if containsPath root targetPath [
-                append 'targets targetPath
-                break
-            ]
-        ]
+    seen: #[]
+    loop (literalLocalImports source cursor) 'spec [
+        if key? seen spec\path [continue]
+        set seen spec\path true
+        target: localImportPath sourcePath spec\path roots
+        if not? null? target [append 'targets target]
+        if (size seen) >= 32 [break]
     ]
     targets
 ]
 
-importedDefinition: function [source sourceUri cursor name roots documents index][
+localImportAt: function [source uri cursor roots][
+    sourcePath: localFilePath uri
+    if null? sourcePath [return null]
+    loop (literalLocalImports source (cursor + 1)) 'spec [
+        if and? cursor >= spec\start cursor < spec\end [
+            set spec "target" localImportPath sourcePath spec\path roots
+            return spec
+        ]
+    ]
+    null
+]
+
+readLocalImport: function [path documents][
+    if null? path [return null]
+    uri: localFileUri path
+    if key? documents uri [
+        if and? exists? path [not? localRegularFile? path] [return null]
+        return #[uri: uri source: get documents uri]
+    ]
+    source: readLocalSource path
+    if string? source [return #[uri: uri source: source]]
+    null
+]
+
+localImportedDeclaration: function [source sourceUri cursor name roots documents index][
     sourcePath: localFilePath sourceUri
     if null? sourcePath [return null]
     roots: select roots 'root [containsPath root sourcePath]
@@ -76,31 +112,32 @@ importedDefinition: function [source sourceUri cursor name roots documents index
     pending: localImportTargets source sourcePath cursor roots
     while [not? empty? pending][
         nextPaths: []
-        matchLocation: null
+        matched: null
         loop pending 'path [
             if key? seen path [continue]
             ; Bound synchronous filesystem work per definition request.
             if inspected >= 128 [return false]
             inc 'inspected
             set seen path true
-            uri: localFileUri path
-            target: switch key? documents uri [get documents uri][readLocalSource path]
-            if not? string? target [continue]
+            file: readLocalImport path documents
+            if null? file [continue]
+            uri: file\uri
+            target: file\source
             entry: indexedSource index uri target
             model: entry\model
             loop model\declarations 'declaration [
                 if and? null? declaration\parent declaration\name = name [
-                    if not? null? matchLocation [return false]
-                    matchLocation: #[uri: uri range: occurrenceRange target declaration]
+                    if not? null? matched [return false]
+                    matched: #[uri: uri source: target declaration: declaration]
                 ]
             ]
-            if null? matchLocation [
+            if null? matched [
                 loop (localImportTargets target path (size target) roots) 'nextPath [
                     if not? key? seen nextPath [append 'nextPaths nextPath]
                 ]
             ]
         ]
-        if not? null? matchLocation [return matchLocation]
+        if not? null? matched [return matched]
         pending: nextPaths
     ]
     null

@@ -16,6 +16,7 @@ python3 tests/review.py
 python3 tests/local_imports.py
 python3 tests/packages.py
 python3 tests/workspace_symbols.py
+python3 tests/imported_hover.py
 ~~~~
 
 The stdio test covers initialization, incremental UTF-16 edits, completion,
@@ -96,6 +97,20 @@ import. With the companion development client, press <kbd>Ctrl+.</kbd> and
 choose **Install Arturo package**, then confirm. An exact pin installs that
 version. For a minimum constraint, the Quick Fix offers the specified minimum
 version. After a successful install, the client refreshes diagnostics.
+
+Test hover for imported symbols
+-------------------------------
+
+Hover over the use of a symbol imported from a relative file or an installed
+package. ArtSP follows the same declaration as Go to Definition and prefers
+unsaved source. A function hover shows its declared parameter types and any
+return types, options, and examples written in its documentation comments.
+
+For a quick check, put a typed function in `helpers.art` with a leading
+`;; description: « ...` comment in its body. In `main.art`, use
+`import ./{helpers}!` and hover over a call to the function. Hover over
+`./{helpers}` itself to see the target file and its opening documentation
+comment. Ctrl-click the import to open the file.
 
 Test workspace symbol search
 ----------------------------

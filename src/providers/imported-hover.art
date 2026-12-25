@@ -1,0 +1,193 @@
+sourceGap: function [source start finish][
+    switch start < finish [slice source start (finish - 1)][""]
+]
+
+leadingDeclarationComments: function [source tokens anchor][
+    comments: []
+    previousEnd: null
+    loop tokens 'token [
+        span: last token
+        start: first span
+        if start >= anchor [break]
+        text: first token
+        gap: sourceGap source (switch null? previousEnd [0][previousEnd]) start
+        if or? not? prefix? text ";" empty? match gap {/^[ \t]*(?:\r\n|\r|\n)[ \t]*$/} [
+            comments: []
+        ]
+        if and? prefix? text ";" [or? null? previousEnd not? empty? match gap {/[\r\n]/}] [
+            append 'comments text
+        ]
+        previousEnd: 1 + last span
+    ]
+    if null? previousEnd [return []]
+    gap: sourceGap source previousEnd anchor
+    switch empty? match gap {/^[ \t]*(?:\r\n|\r|\n)[ \t]*$/} [[]][comments]
+]
+
+bodyDocumentationComments: function [tokens opening][
+    comments: []
+    loop tokens 'token [
+        if (first last token) < opening [continue]
+        text: first token
+        if not? prefix? text ";;" [break]
+        append 'comments text
+    ]
+    comments
+]
+
+documentationText: function [value][
+    switch prefix? value "«" [strip drop value][packageLiteral value]
+]
+
+documentedTypes: function [tokens start limit][
+    types: []
+    while [start < limit][
+        kind: first get tokens start
+        if empty? match kind {/^:[A-Za-z_][A-Za-z0-9_?!-]*$/} [break]
+        append 'types kind
+        inc 'start
+    ]
+    types
+]
+
+documentedOptions: function [tokens ends opening][
+    options: []
+    limit: nextBlockEnd ends opening (size tokens)
+    loop (topLevelIndices tokens ends (opening + 1) limit) 'index [
+        label: first get tokens index
+        if empty? match label {/^[A-Za-z_][A-Za-z0-9_?!-]*:$/} [continue]
+        types: documentedTypes tokens (index + 1) limit
+        nextToken: index + 1 + size types
+        description: null
+        if nextToken < limit [description: documentationText first get tokens nextToken]
+        append 'options #[name: take label ((size label) - 1) types: types description: description]
+    ]
+    options
+]
+
+sourceDocumentation: function [comments][
+    docs: #[description: null types: [] options: [] examples: []]
+    if empty? comments [return docs]
+    prose: join.with: "\n" comments
+    docs\description: moduleSummary prose
+    text: join.with: "\n" map comments 'line [replace line {/^;+ ?/} ""]
+    tokens: definitionTokens text
+    ends: blockEnds tokens
+    count: size tokens
+    loop (topLevelIndices tokens ends 0 count) 'index [
+        field: first get tokens index
+        argument: index + 1
+        if argument >= count [continue]
+        value: first get tokens argument
+        if field = "description:" [
+            description: documentationText value
+            if and? string? description [not? empty? strip description] [docs\description: description]
+        ]
+        if field = "returns:" [
+            boundary: count
+            if value = "[" [
+                boundary: nextBlockEnd ends argument count
+                inc 'argument
+            ]
+            types: documentedTypes tokens argument boundary
+            if not? empty? types [docs\types: types]
+        ]
+        if and? field = "options:" value = "[" [
+            docs\options: documentedOptions tokens ends argument
+        ]
+        if field = "example:" [
+            example: packageLiteral value
+            if and? string? example [not? empty? strip example] [
+                append 'docs\examples strip outdent example
+            ]
+        ]
+    ]
+    docs
+]
+
+importedDeclarationDetails: function [source declaration][
+    tokens: definitionTokens source
+    syntax: select tokens 'token [(first first token) <> ';']
+    ends: blockEnds syntax
+    name: declaration\name
+    label: new name
+    anchor: declaration\start
+    bodyComments: []
+    index: 0
+    loop syntax 'token [
+        start: first last token
+        if start > declaration\start [break]
+        if and? declaration\kind = 5 (start + 1) = declaration\start [
+            label: append ":" name
+            if index > 0 [anchor: first last get syntax (index - 1)]
+            break
+        ]
+        if start = declaration\start [
+            shape: functionShape syntax ends (index + 1)
+            if dictionary? shape [
+                parameters: []
+                parameter: shape\parametersStart + 1
+                while [parameter < shape\parametersEnd][
+                    append 'parameters first get syntax parameter
+                    inc 'parameter
+                ]
+                if not? empty? parameters [label: join.with: " " append @[name] parameters]
+                bodyOpening: last last get syntax shape\bodyStart
+                bodyComments: bodyDocumentationComments tokens (bodyOpening + 1)
+            ]
+            break
+        ]
+        inc 'index
+    ]
+    leading: sourceDocumentation leadingDeclarationComments source tokens anchor
+    body: sourceDocumentation bodyComments
+    description: switch string? body\description [body\description][leading\description]
+    types: switch empty? body\types [leading\types][body\types]
+    options: switch empty? body\options [leading\options][body\options]
+    examples: switch empty? body\examples [leading\examples][body\examples]
+    if not? empty? types [
+        indent: repeat " " (1 + size name)
+        append 'label join @["\n" indent "~> " join.with: " " types]
+    ]
+    #[label: label description: description options: options examples: examples]
+]
+
+importedOptionsTable: function [options][
+    rows: @["| Attribute | Types | Description |" "| --- | --- | --- |"]
+    loop options 'option [
+        types: switch empty? option\types [""][join @["`" join.with: " " option\types "`"]]
+        description: switch string? option\description [escapePackageSummary option\description][""]
+        append 'rows join @["| `." option\name "` | " types " | " replace description "|" {\|} " |"]
+    ]
+    join.with: "\n" rows
+]
+
+importedSymbolHover: function [source target imported][
+    declaration: imported\declaration
+    details: importedDeclarationDetails imported\source declaration
+    sections: @[hoverCode details\label]
+    if string? details\description [append 'sections escapePackageSummary details\description]
+    if not? empty? details\options [append 'sections importedOptionsTable details\options]
+    if not? empty? details\examples [
+        append 'sections "**Examples**"
+        blocks: map details\examples 'example [hoverCode example]
+        append 'sections join.with: "\n\n---\n\n" blocks
+    ]
+    position: documentPosition imported\source declaration\start
+    append 'sections "---"
+    append 'sections join @["[View source](<" imported\uri "#L" to :string (1 + position\line) ">)"]
+    #[contents: #[kind: "markdown" value: join.with: "\n\n" sections]
+      range: occurrenceRange source target]
+]
+
+relativeImportHover: function [source spec imported][
+    path: spec\path
+    if not? suffix? path ".art" [path: append path ".art"]
+    sections: @[join @["**Local file** · " escapePackageSummary path]]
+    description: moduleSummary imported\source
+    if string? description [append 'sections escapePackageSummary description]
+    append 'sections "---"
+    append 'sections join @["[View source](<" imported\uri ">)"]
+    #[contents: #[kind: "markdown" value: join.with: "\n\n" sections]
+      range: #[start: documentPosition source spec\start end: documentPosition source spec\end]]
+]

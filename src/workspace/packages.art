@@ -314,10 +314,10 @@ missingPackageIssues: function [source uri roots documents packageRoot][
     issues
 ]
 
-installedPackageDefinition: function [source sourceUri cursor name roots documents packageRoot index][
+installedPackageDeclaration: function [source sourceUri cursor name roots documents packageRoot index][
     if null? packageRoot [return null]
     seen: #[]
-    location: null
+    matched: null
     loop (workspacePackageImports source sourceUri cursor roots documents) 'spec [
         imported: resolvePackageImport packageRoot spec documents
         if null? imported [continue]
@@ -325,10 +325,10 @@ installedPackageDefinition: function [source sourceUri cursor name roots documen
         set seen imported\uri true
         loop (indexedPackageDeclarations index imported) 'declaration [
             if declaration\name = name [
-                if not? null? location [return null]
-                location: #[uri: imported\uri range: occurrenceRange imported\source declaration]
+                if not? null? matched [return null]
+                matched: #[uri: imported\uri source: imported\source declaration: declaration]
             ]
         ]
     ]
-    location
+    matched
 ]
