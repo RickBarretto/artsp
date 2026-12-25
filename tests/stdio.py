@@ -113,6 +113,10 @@ def main():
                            "price: 100\nprint price", [(19, 1, 11)]),
         *document_requests("textDocument/hover", "untitled:builtin-hover",
                            "join.with:\ntrue\nreplace", [(50, 0, 2), (51, 1, 2), (52, 2, 2)]),
+        *document_requests("textDocument/hover", "untitled:alias-hover",
+                           '"🌍"++"!"\n$[x][x]\n¬true\n"++" ; ++\n1+++2\n1+2',
+                           [(53, 0, 4), (54, 0, 5), (55, 1, 0), (56, 2, 0),
+                            (57, 3, 1), (58, 3, 8), (59, 4, 3), (60, 5, 1)]),
         *document_requests("textDocument/hover", "untitled:local-hover",
                            "price: 100\nprint price\nunknown", [(20, 1, 8), (21, 2, 2)]),
         *document_requests("textDocument/prepareRename", "untitled:rename",
@@ -303,10 +307,20 @@ def main():
     )
     assert "**Examples**\n\n```arturo\n" in replace_hover
     assert replace_hover.count("\n```\n\n---\n\n```arturo\n") == 2
-    assert replies[20] is None
-    assert replies[21] is None
+    for request in (53, 54):
+        assert replies[request]["contents"] == hover
+        assert replies[request]["range"] == {
+            "start": {"line": 0, "character": 4},
+            "end": {"line": 0, "character": 6},
+        }
+    assert replies[55]["contents"]["value"].startswith("```arturo\nfunction ")
+    assert replies[56]["contents"]["value"].startswith("```arturo\nnot? ")
+    assert replies[57] is None
+    assert replies[58] is None
+    assert replies[59]["contents"] == replies[60]["contents"]
+    assert replies[60]["contents"]["value"].startswith("```arturo\nadd ")
     assert {item["label"] for item in replies[3]} == {"import", "export", "memoize", "inline"}
-    assert "price" in {item["label"] for item in replies[5]}
+    assert "price" in {item["label"] for item in completion_items(replies[5])}
     assert replies[1]["capabilities"]["textDocumentSync"]["change"] == 2
     updated = {item["label"] for item in completion_items(replies[6])}
     assert {"total", "amount"} <= updated

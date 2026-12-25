@@ -1,3 +1,51 @@
+buildHoverAliases: function [catalog][
+    aliases: #[]
+    loop values catalog 'metadata [
+        if key? metadata "alias" [
+            aliasName: metadata\alias
+            if not? empty? aliasName [
+                initial: to :string first aliasName
+                candidates: switch key? aliases initial [get aliases initial][[]]
+                append 'candidates metadata
+                set aliases initial candidates
+            ]
+        ]
+    ]
+    aliases
+]
+
+hoverAliasAt: function [source cursor aliases][
+    consumed: 0
+    loop definitionTokens source 'token [
+        start: first last token
+        if start > cursor [break]
+        if start < consumed [continue]
+        initial: first token
+        ; The lexer groups collection openers with their alias prefix.
+        if in? initial ["@[" "#["] [initial: take initial 1]
+        ; Match the longest runtime alias, including aliases with several characters.
+        if key? aliases initial [
+            target: null
+            length: 0
+            loop (get aliases initial) 'metadata [
+                aliasName: metadata\alias
+                if (size aliasName) > length [
+                    finish: start + size aliasName
+                    if and? finish =< size source aliasName = slice source start (finish - 1) [
+                        target: metadata
+                        length: size aliasName
+                    ]
+                ]
+            ]
+            consumed: start + length
+            if cursor < consumed [
+                return #[metadata: target start: start end: consumed]
+            ]
+        ]
+    ]
+    null
+]
+
 hoverTypes: function [types][
     join.with: " " map types 'kind [append ":" to :string kind]
 ]
