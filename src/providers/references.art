@@ -1,0 +1,78 @@
+resolvedReference: function [source uri cursor model workspace packageRoot][
+    target: occurrenceAt model\occurrences cursor
+    if dictionary? target [
+        return #[uri: uri source: source declaration: #[name: target\name start: target\binding]]
+    ]
+    path: localFilePath uri
+    if and? string? packageRoot string? path [
+        cache: append packageRoot "/cache"
+        if and? containsPath cache path [localRegularFile? path] [
+            exports: indexedPackageDeclarations workspace\index #[uri: uri source: source]
+            loop exports 'declaration [
+                if and? cursor >= declaration\start cursor =< (declaration\start + size declaration\name) [
+                    return #[uri: uri source: source declaration: declaration]
+                ]
+            ]
+        ]
+    ]
+    target: occurrenceAt model\unresolved cursor
+    if null? target [return null]
+    lookup: visibleImportedSymbols source uri cursor #[prefix: target\name exact: true] workspace packageRoot
+    if key? lookup\symbols target\name [return get lookup\symbols target\name]
+    null
+]
+
+addReference: function [results seen uri source occurrence][
+    path: localFilePath uri
+    identity: switch null? path [uri][localFileUri path]
+    key: join @[identity "#" to :string occurrence\start]
+    if key? seen key [return results]
+    set seen key true
+    append 'results #[uri: uri range: occurrenceRange source occurrence]
+    results
+]
+
+symbolReferences: function [source uri cursor includeDeclaration workspace packageRoot][
+    entry: indexedSource workspace\index uri source
+    target: resolvedReference source uri cursor entry\model workspace packageRoot
+    if not? dictionary? target [return []]
+    declaration: target\declaration
+    targetPath: localFilePath target\uri
+    results: []
+    seen: #[]
+    if includeDeclaration [
+        results: addReference results seen target\uri target\source declaration
+    ]
+    defining: indexedSource workspace\index target\uri target\source
+    loop defining\model\occurrences 'occurrence [
+        if and? occurrence\binding = declaration\start occurrence\start <> declaration\start [
+            results: addReference results seen target\uri target\source occurrence
+        ]
+    ]
+    if null? targetPath [return results]
+
+    topLevel: false
+    loop defining\model\declarations 'candidate [
+        if and? candidate\start = declaration\start null? candidate\parent [topLevel: true break]
+    ]
+    packageExport: and? string? packageRoot [containsPath (append packageRoot "/cache") targetPath]
+    if not? or? packageExport (and? topLevel inWorkspace? workspace\roots targetPath) [return results]
+
+    files: workspaceSourceFiles workspace\roots workspace\documents
+    loop values files 'file [
+        if not? in? declaration\name file\source [continue]
+        indexed: indexedSource workspace\index file\uri file\source
+        loop indexed\model\unresolved 'occurrence [
+            if occurrence\name <> declaration\name [continue]
+            lookup: visibleImportedSymbols file\source file\uri occurrence\start
+                #[prefix: declaration\name exact: true] workspace packageRoot
+            if not? key? lookup\symbols declaration\name [continue]
+            resolved: get lookup\symbols declaration\name
+            if not? dictionary? resolved [continue]
+            if and? resolved\declaration\start = declaration\start (localFilePath resolved\uri) = targetPath [
+                results: addReference results seen file\uri file\source occurrence
+            ]
+        ]
+    ]
+    results
+]

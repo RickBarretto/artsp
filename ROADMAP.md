@@ -33,8 +33,8 @@ See the [changelog](CHANGELOG.md) for preview behavior and limits.
   Workspace Symbols.
 - [x] Show signatures and source documentation on hover for imported symbols.
 - [x] Complete symbols from local imports and installed package exports.
-- [ ] Find references across indexed files. Enable cross-file rename and
-  call hierarchy where resolution is clear.
+- [x] Find statically resolved references across indexed workspace files.
+- [ ] Enable cross-file rename and call hierarchy where resolution is clear.
 - [ ] Improve expression boundaries and scope recovery for attributes, aliases,
   infix expressions, executable blocks, and pipelines.
 
