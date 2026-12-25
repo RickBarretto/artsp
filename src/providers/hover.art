@@ -20,7 +20,7 @@ builtinHover: function [metadata][
     ]
     if key? metadata "returns" [
         if not? empty? metadata\returns [
-            append 'signature join @["\n" indent "-> " hoverTypes metadata\returns]
+            append 'signature join @["\n" indent "~> " hoverTypes metadata\returns]
         ]
     ]
     if metadata\type <> :function [

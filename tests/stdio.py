@@ -266,7 +266,7 @@ def main():
     assert hover["kind"] == "markdown"
     markdown = hover["value"]
     assert markdown.startswith("```arturo\nappend collection :char | :string")
-    assert "\n       value :any\n       -> :string | :binary" in markdown
+    assert "\n       value :any\n       ~> :string | :binary" in markdown
     assert "\n```\n\nappend value to given collection" in markdown
     assert "Collections · Alias `++` (infix) · [View source]" in markdown
     assert "**Examples**\n\n```arturo\n" in markdown
@@ -290,7 +290,7 @@ def main():
         "replace string :string | :literal | :pathliteral\n"
         "        match :string | :regex | :block\n"
         "        replacement :string | :block\n"
-        "        -> :string | :nothing\n"
+        "        ~> :string | :nothing\n"
         "```\n\n"
     )
     assert "**Examples**\n\n```arturo\n" in replace_hover
