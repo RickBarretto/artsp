@@ -42,33 +42,43 @@ containsPath: function [root path][
     prefix? path boundary
 ]
 
-readLocalSource: function [path][
+descriptorPath: function [fd][
+    append "/proc/self/fd/" to :string fd
+]
+
+checkedLocalDescriptor: function [path][
     ; Linux O_PATH | O_CLOEXEC obtains a descriptor without opening devices or FIFOs.
-    linkFd: openLocal path 2621440
-    if linkFd < 0 [return null]
-    procPath: append "/proc/self/fd/" to :string linkFd
+    fd: openLocal path 2621440
+    if fd < 0 [return null]
     chunk: to :binary (array.of: 8192 0)
-    resolved: readLink procPath chunk size chunk
+    resolved: readLink (descriptorPath fd) chunk size chunk
+    if and? resolved > 0 path = to :string take chunk resolved [return fd]
+    discard closeLocal fd
+    null
+]
+
+readLocalSource: function [path][
+    linkFd: checkedLocalDescriptor path
+    if null? linkFd [return null]
+    procPath: descriptorPath linkFd
     data: null
-    if resolved > 0 [
-        actual: to :string take chunk resolved
-        ; Read through the checked descriptor, so swapping a path cannot redirect the read.
-        if and? actual = path file? procPath [
-            ; Linux O_NONBLOCK | O_CLOEXEC. The reopened descriptor is read-only.
-            fd: openLocal procPath 526336
-            if fd >= 0 [
-                contents: to :binary []
-                while [true][
-                    count: readBytes fd chunk (size chunk)
-                    if count = 0 [
-                        data: to :string contents
-                        break
-                    ]
-                    if or? count < 0 ((size contents) + count) > 262144 [break]
-                    append 'contents take chunk count
+    ; Read through the checked descriptor, so swapping a path cannot redirect the read.
+    if file? procPath [
+        ; Linux O_NONBLOCK | O_CLOEXEC. The reopened descriptor is read-only.
+        fd: openLocal procPath 526336
+        if fd >= 0 [
+            chunk: to :binary (array.of: 8192 0)
+            contents: to :binary []
+            while [true][
+                count: readBytes fd chunk (size chunk)
+                if count = 0 [
+                    data: to :string contents
+                    break
                 ]
-                discard closeLocal fd
+                if or? count < 0 ((size contents) + count) > 262144 [break]
+                append 'contents take chunk count
             ]
+            discard closeLocal fd
         ]
     ]
     discard closeLocal linkFd

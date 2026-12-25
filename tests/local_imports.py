@@ -23,7 +23,7 @@ def definition(request, uri, line, column):
     }}
 
 
-def exchange(workspace, messages, **initialize):
+def exchange(workspace, messages, *, env=None, **initialize):
     messages = [
         {"id": 0, "method": "initialize", "params": initialize},
         *messages,
@@ -33,6 +33,7 @@ def exchange(workspace, messages, **initialize):
     process = subprocess.run(
         [ROOT / "bin" / "artsp", "--stdio"],
         cwd=workspace,
+        env=env,
         input=b"".join(map(encode, messages)),
         capture_output=True,
         timeout=10,

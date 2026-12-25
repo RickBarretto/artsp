@@ -25,8 +25,9 @@ See the [changelog](CHANGELOG.md) for preview behavior and limits.
 - [x] Go to Definition across direct, literal local imports in the same
   workspace root. Open buffers take precedence over disk contents.
 - [x] Follow transitive local imports with cycle detection.
-- [ ] Index installed packages and exports from source, including package
-  descriptors read as data. Report missing imports without downloading them.
+- [x] Go to Definition for literal installed package imports. Read descriptors
+  and exports from source without executing them or downloading packages.
+- [ ] Report unresolved package imports.
 - [ ] Extend completion, hover, navigation, and workspace symbols to indexed
   files. Enable cross-file rename and call hierarchy where resolution is clear.
 - [ ] Improve expression boundaries and scope recovery for attributes, aliases,

@@ -1,0 +1,228 @@
+packageVersionText?: function [text][
+    not? empty? match text {/^[0-9]{1,9}(?:\.[0-9]{1,9}){2}(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?\z/}
+]
+
+packageLiteral: function [text][
+    if (size text) < 2 [return null]
+    if prefix? text "'" [
+        name: drop text
+        return switch suffix? name "!" [take name ((size name) - 1)][name]
+    ]
+    if or? and? prefix? text {"} suffix? text {"} and? prefix? text "{" suffix? text "}" [
+        if (size text) > 2 [return slice text 1 ((size text) - 2)]
+    ]
+    null
+]
+
+packageImports: function [source cursor][
+    imports: []
+    if (size source) > 65536 [return imports]
+    tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
+    count: size tokens
+    ends: blockEnds tokens
+    loop (topLevelIndices tokens ends 0 count) 'index [
+        token: get tokens index
+        if (first last token) >= cursor [break]
+        if (first token) <> "import" [continue]
+        argument: index + 1
+        if argument >= count [continue]
+        text: first get tokens argument
+        minimum: text = ".min"
+        if minimum [
+            inc 'argument
+            if argument >= count [continue]
+            text: first get tokens argument
+            if text <> ".version:" [continue]
+        ]
+        versionText: null
+        if text = ".version:" [
+            inc 'argument
+            if argument >= count [continue]
+            start: first last get tokens argument
+            raw: slice source start ((size source) - 1)
+            versionText: first match raw {/^[^\s,]+/}
+            if not? packageVersionText? versionText [continue]
+            finish: start + size versionText
+            while [argument < count][
+                if (first last get tokens argument) >= finish [break]
+                inc 'argument
+            ]
+        ]
+        if argument >= count [continue]
+        token: get tokens argument
+        if (last last token) >= cursor [continue]
+        name: packageLiteral first token
+        if not? string? name [continue]
+        if empty? match name {/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}\z/} [continue]
+        append 'imports #[name: name version: versionText minimum: minimum]
+        if (size imports) >= 32 [break]
+    ]
+    imports
+]
+
+installedPackageVersion: function [directory spec][
+    if and? string? spec\version not? spec\minimum [return spec\version]
+    fd: checkedLocalDescriptor directory
+    if null? fd [return null]
+    path: descriptorPath fd
+    entries: []
+    if directory? path [discard try [entries: list.relative path]]
+    discard closeLocal fd
+
+    minimum: to :version switch string? spec\version [spec\version]["0.0.0"]
+    acceptsPreview: and? string? spec\version [in? "-" spec\version]
+    preferred: null
+    preview: null
+    loop entries 'entry [
+        if not? packageVersionText? entry [continue]
+        version: to :version entry
+        if version < minimum [continue]
+        if and? not? acceptsPreview in? "-" entry [
+            if or? null? preview [version > to :version preview] [preview: entry]
+            continue
+        ]
+        if or? null? preferred [version > to :version preferred] [preferred: entry]
+    ]
+    switch null? preferred [preview][preferred]
+]
+
+packageEntry: function [descriptor][
+    if null? descriptor [return "main.art"]
+    if (size descriptor) > 65536 [return null]
+    tokens: select (definitionTokens descriptor) 'entry [(first first entry) <> ';']
+    count: size tokens
+    ends: blockEnds tokens
+    entryPath: null
+    loop (topLevelIndices tokens ends 0 count) 'index [
+        if "entry:" <> first get tokens index [continue]
+        if or? not? null? entryPath (index + 1) >= count [return null]
+        value: get tokens (index + 1)
+        text: first value
+        if not? or? prefix? text {"} prefix? text "{" [return null]
+        entryPath: packageLiteral text
+        if not? string? entryPath [return null]
+        finish: 1 + last last value
+        if finish < size descriptor [
+            tail: slice descriptor finish ((size descriptor) - 1)
+            if empty? match tail {/^[ \t]*(?:[\r\n;]|$)/} [return null]
+        ]
+        if prefix? entryPath "./" [entryPath: drop.times:2 entryPath]
+        if empty? match entryPath {/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*(?:\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)*\z/} [return null]
+    ]
+    if null? entryPath [return "main.art"]
+    if not? suffix? entryPath ".art" [append 'entryPath ".art"]
+    entryPath
+]
+
+packageSourcePath: function [packageRoot spec][
+    directory: join @[packageRoot "/cache/" spec\name]
+    version: installedPackageVersion directory spec
+    if null? version [return null]
+    folder: join @[directory "/" version "/"]
+    specPath: join @[packageRoot "/specs/" spec\name "/" version ".art"]
+    descriptor: readLocalSource specPath
+    if null? descriptor [descriptor: readLocalSource append folder "info.art"]
+    entryPath: packageEntry descriptor
+    if null? entryPath [return null]
+    append folder entryPath
+]
+
+publicModuleDeclarations: function [tokens ends opening includePrivate][
+    declarations: []
+    limit: nextBlockEnd ends opening (size tokens)
+    loop (topLevelIndices tokens ends (opening + 1) limit) 'index [
+        label: get tokens index
+        text: first label
+        if not? suffix? text ":" [continue]
+        name: take text ((size text) - 1)
+        if not? isDefinitionName name [continue]
+        shape: functionShape tokens ends (index + 1)
+        if not? dictionary? shape [continue]
+        if shape\kind <> 6 [continue]
+        public: false
+        attributeIndex: index + 2
+        while [attributeIndex < shape\parametersStart][
+            if ".public" = first get tokens attributeIndex [public: true break]
+            inc 'attributeIndex
+        ]
+        if or? public includePrivate [
+            append 'declarations #[name: name start: first last label]
+        ]
+    ]
+    declarations
+]
+
+packageDeclarations: function [source][
+    if (size source) > 65536 [return []]
+    tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
+    count: size tokens
+    ends: blockEnds tokens
+    model: sourceIndex source
+    declarations: select model\declarations 'declaration [null? declaration\parent]
+    moduleBodies: #[]
+    loop (topLevelIndices tokens ends 0 count) 'index [
+        text: first get tokens index
+        argument: index + 1
+        if argument >= count [continue]
+        nextText: first get tokens argument
+        opening: argument + 1
+        if and? nextText = "module" opening < count [
+            if "[" = first get tokens opening [
+                if suffix? text ":" [
+                    set moduleBodies (take text ((size text) - 1)) opening
+                ]
+            ]
+        ]
+        if text <> "export" [continue]
+        includePrivate: nextText = ".all"
+        if includePrivate [
+            inc 'argument
+            if argument >= count [continue]
+            nextText: first get tokens argument
+        ]
+        switch nextText = "module" [
+            opening: argument + 1
+            if opening >= count [continue]
+            if "[" <> first get tokens opening [continue]
+        ][
+            moduleName: switch suffix? nextText "!" [take nextText ((size nextText) - 1)][nextText]
+            if not? key? moduleBodies moduleName [continue]
+            opening: get moduleBodies moduleName
+        ]
+        loop (publicModuleDeclarations tokens ends opening includePrivate) 'declaration [
+            append 'declarations declaration
+        ]
+    ]
+    declarations
+]
+
+installedPackageDefinition: function [source sourceUri cursor name roots documents packageRoot][
+    if null? packageRoot [return null]
+    sourcePath: localFilePath sourceUri
+    if null? sourcePath [return null]
+    if empty? select roots 'root [containsPath root sourcePath] [return null]
+    directory: first match sourcePath {/^.*\//}
+    seen: #[]
+    location: null
+    loop (packageImports source cursor) 'spec [
+        localPath: append directory spec\name
+        localSource: append localPath ".art"
+        if or? key? documents (localFileUri localSource) or? (file? localSource) (exists? localPath) [continue]
+        path: packageSourcePath packageRoot spec
+        if null? path [continue]
+        if key? seen path [continue]
+        set seen path true
+        uri: localFileUri path
+        ; Verify the package path even when an open buffer supplies its contents.
+        target: readLocalSource path
+        if not? string? target [continue]
+        if key? documents uri [target: get documents uri]
+        loop (packageDeclarations target) 'declaration [
+            if declaration\name = name [
+                if not? null? location [return null]
+                location: #[uri: uri range: occurrenceRange target declaration]
+            ]
+        ]
+    ]
+    location
+]

@@ -4,17 +4,10 @@ literalLocalImports: function [source cursor][
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
     ends: blockEnds tokens
     count: size tokens
-    skipThrough: neg 1
-    index: neg 1
-    loop tokens 'entry [
-        inc 'index
+    loop (topLevelIndices tokens ends 0 count) 'index [
+        entry: get tokens index
         text: first entry
         if (first last entry) >= cursor [break]
-        if index =< skipThrough [continue]
-        if or? blockStart? text text = "(" [
-            skipThrough: nextBlockEnd ends index count
-            continue
-        ]
         if text <> "import" [continue]
         if (index + 1) >= count [continue]
         argument: first get tokens (index + 1)
@@ -87,7 +80,7 @@ importedDefinition: function [source sourceUri cursor name roots documents][
         loop pending 'path [
             if key? seen path [continue]
             ; Bound synchronous filesystem work per definition request.
-            if inspected >= 128 [return null]
+            if inspected >= 128 [return false]
             inc 'inspected
             set seen path true
             uri: localFileUri path
@@ -96,7 +89,7 @@ importedDefinition: function [source sourceUri cursor name roots documents][
             model: sourceIndex target
             loop model\declarations 'declaration [
                 if and? null? declaration\parent declaration\name = name [
-                    if not? null? matchLocation [return null]
+                    if not? null? matchLocation [return false]
                     matchLocation: #[uri: uri range: occurrenceRange target declaration]
                 ]
             ]
