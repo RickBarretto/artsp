@@ -14,6 +14,7 @@ import ./{workspace/packages.art}!
 import ./{providers/code-actions.art}!
 import ./{providers/document-symbols.art}!
 import ./{providers/workspace-symbols.art}!
+import ./{providers/references.art}!
 import ./{providers/hover.art}!
 import ./{providers/documentation-links.art}!
 import ./{providers/package-hover.art}!
@@ -230,16 +231,7 @@ dispatch: function [message][
                 source: get documents uri
                 cursor: positionIndex source params\position
                 if integer? cursor [
-                    occurrences: sourceOccurrences source
-                    target: occurrenceAt occurrences cursor
-                    if dictionary? target [
-                        includeDeclaration: params\context\includeDeclaration
-                        loop occurrences 'entry [
-                            if and? entry\binding = target\binding or? includeDeclaration entry\start <> entry\binding [
-                                append 'result #[uri: uri range: occurrenceRange source entry]
-                            ]
-                        ]
-                    ]
+                    result: symbolReferences source uri cursor params\context\includeDeclaration workspace packageRoot
                 ]
             ]
         ]

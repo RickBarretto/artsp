@@ -18,6 +18,7 @@ python3 tests/packages.py
 python3 tests/workspace_symbols.py
 python3 tests/imported_hover.py
 python3 tests/imported_completion.py
+python3 tests/cross_file_references.py
 ~~~~
 
 The stdio test covers initialization, incremental UTF-16 edits, completion,
@@ -127,6 +128,18 @@ Expand the completion details to see the full signature.
 The same search follows transitive local imports and the selected versions
 of installed packages. Unsaved buffers take precedence. ArtSP omits names
 that match multiple declarations at the nearest import depth.
+
+Test references across files
+----------------------------
+
+Put `double: function [value][value * 2]` in `helpers.art`. Import it from
+two files, call `double` in each, and press <kbd>Shift+F12</kbd> on a call.
+The results should include both calls. Edit one caller without saving and
+repeat the search to check the updated location.
+
+ArtSP matches each use to its declaration through the same import lookup
+used for Go to Definition. The search covers indexed workspace files and
+respects package version pins and local shadowing.
 
 Test workspace symbol search
 ----------------------------
