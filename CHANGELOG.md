@@ -1,6 +1,56 @@
 Changelog
 =========
 
+## Unreleased (v0.2.0)
+
+ArtSP can follow local and installed package imports across files. The editor
+uses the same resolution for navigation, hover, and completion.
+
+### Navigate a workspace
+
+- Press <kbd>F12</kbd> on a name imported from a relative file or an installed
+  package. ArtSP follows transitive local imports and respects package version
+  pins. Unsaved buffers take precedence over disk contents.
+- Press <kbd>Ctrl+T</kbd> to search workspace declarations and exports from
+  imported packages. Use <kbd>Shift+F12</kbd> to find resolved references across
+  indexed files.
+- Press <kbd>F2</kbd> to rename a workspace declaration and its resolved uses.
+  ArtSP rejects the edit when it detects an ambiguity, conflict, or incomplete
+  scan.
+
+### Read docs and complete imported names
+
+- Hover over built-in names or symbolic aliases for signatures, attributes,
+  return types, and examples. Imported functions show the documentation
+  available at their source declaration.
+- Hover over an import for its source or installed README. Ctrl-click the
+  import to open its target. Package hovers include available links to the
+  README, changelog, license, and repository.
+- Press <kbd>Ctrl+Space</kbd> for imported names. The suggestion row shows the
+  symbol type and its library, file, or package. Expand the details for the
+  signature and available return types.
+- Missing packages and versions get a hint with an install command. The
+  companion development client offers an install Quick Fix with confirmation.
+
+### Try it in VS Code
+
+Open a folder with these two files and use the development launcher described
+in the [VS Code smoke test](docs/development.md#vs-code-smoke-test).
+
+~~~~ arturo
+; helpers.art
+double: function [value :integer][value * 2]
+~~~~
+
+~~~~ arturo
+; main.art
+import ./{helpers}!
+print double 5
+~~~~
+
+Hover over `double` to see its signature. Press <kbd>F12</kbd> to jump to
+`helpers.art` or <kbd>F2</kbd> to rename the declaration and its call.
+
 ## v0.1.1 — December 24, 2026
 
 This patch fixes false delimiter errors in strings, brings navigation into
