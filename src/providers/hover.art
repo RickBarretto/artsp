@@ -33,14 +33,11 @@ builtinHover: function [metadata][
     ]
     if key? metadata "attrs" [
         if not? empty? metadata\attrs [
-            rows: @["**Attributes**" ""]
+            rows: @["| Attribute | Types | Description |" "| --- | --- | --- |"]
             loop keys metadata\attrs 'name [
                 attribute: get metadata\attrs name
-                row: join @["- `." name "` — `" hoverTypes attribute\types "`"]
-                if not? empty? attribute\description [
-                    append 'row join @[" — " attribute\description]
-                ]
-                append 'rows row
+                description: replace (join.with: " " split.lines attribute\description) "|" {\|}
+                append 'rows join @["| `." name "` | `" hoverTypes attribute\types "` | " description " |"]
             ]
             append 'sections join.with: "\n" rows
         ]
