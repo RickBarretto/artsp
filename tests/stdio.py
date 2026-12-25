@@ -112,7 +112,7 @@ def main():
         *document_requests("textDocument/definition", "untitled:right-edge",
                            "price: 100\nprint price", [(19, 1, 11)]),
         *document_requests("textDocument/hover", "untitled:builtin-hover",
-                           "join.with:\ntrue", [(50, 0, 2), (51, 1, 2)]),
+                           "join.with:\ntrue\nreplace", [(50, 0, 2), (51, 1, 2), (52, 2, 2)]),
         *document_requests("textDocument/hover", "untitled:local-hover",
                            "price: 100\nprint price\nunknown", [(20, 1, 8), (21, 2, 2)]),
         *document_requests("textDocument/prepareRename", "untitled:rename",
@@ -265,26 +265,35 @@ def main():
     hover = replies[2]["contents"]
     assert hover["kind"] == "markdown"
     markdown = hover["value"]
-    assert markdown.startswith("```arturo\nappend collection value\n```")
-    assert "append value to given collection" in markdown
-    assert "`:function` · Collections" in markdown
-    assert "**Alias** `++` (infix)" in markdown
-    assert "**Parameters**\n\n- `collection` — `:char` | `:string`" in markdown
-    assert "- `value` — `:any`" in markdown
-    assert "**Returns** `:string` | `:binary`" in markdown
+    assert markdown.startswith("```arturo\nappend collection :char | :string")
+    assert "\n       value :any\n       -> :string | :binary" in markdown
+    assert "\n```\n\nappend value to given collection" in markdown
+    assert "Collections · Alias `++` (infix) · [View source]" in markdown
     assert "**Examples**\n\n```arturo\n" in markdown
-    assert "[View source](<https://github.com/arturo-lang/arturo/" in markdown
-    assert "**Attributes**" not in markdown
+    assert markdown.count("```arturo") == 2
+    assert all(f"**{section}**" not in markdown for section in
+               ("Parameters", "Attributes", "Returns"))
 
     join_hover = replies[50]["contents"]["value"]
-    assert "**Attributes**\n\n- `.with` — `:char` | `:string` — use given separator" in join_hover
+    assert "**Attributes**\n\n- `.with` — `:char | :string` — use given separator" in join_hover
     assert "- `.lines` — `:logical`" in join_hover
 
     constant_hover = replies[51]["contents"]["value"]
-    assert "```arturo\ntrue\n```" in constant_hover
-    assert "`:logical` · Logic" in constant_hover
+    assert "```arturo\ntrue :logical\n```" in constant_hover
+    assert "Logic · [View source]" in constant_hover
     assert all(f"**{section}**" not in constant_hover for section in
                ("Parameters", "Attributes", "Returns", "Examples"))
+
+    replace_hover = replies[52]["contents"]["value"]
+    assert replace_hover.startswith(
+        "```arturo\n"
+        "replace string :string | :literal | :pathliteral\n"
+        "        match :string | :regex | :block\n"
+        "        replacement :string | :block\n"
+        "        -> :string | :nothing\n"
+        "```\n\n"
+    )
+    assert "**Examples**\n\n```arturo\n" in replace_hover
     assert replies[20] is None
     assert replies[21] is None
     assert {item["label"] for item in replies[3]} == {"import", "export", "memoize", "inline"}
