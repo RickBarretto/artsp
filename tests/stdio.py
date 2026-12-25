@@ -302,7 +302,7 @@ def main():
         "```\n\n"
     )
     assert "**Examples**\n\n```arturo\n" in replace_hover
-    assert replace_hover.count("\n```\n\n```arturo\n") == 2
+    assert replace_hover.count("\n```\n\n---\n\n```arturo\n") == 2
     assert replies[20] is None
     assert replies[21] is None
     assert {item["label"] for item in replies[3]} == {"import", "export", "memoize", "inline"}

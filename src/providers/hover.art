@@ -57,7 +57,8 @@ builtinHover: function [metadata][
         examples: select metadata\example 'example [not? empty? strip example]
         if not? empty? examples [
             append 'sections "**Examples**"
-            loop examples 'example [append 'sections hoverCode example]
+            blocks: map examples 'example [hoverCode example]
+            append 'sections join.with: "\n\n---\n\n" blocks
         ]
     ]
     if key? metadata "source" [
