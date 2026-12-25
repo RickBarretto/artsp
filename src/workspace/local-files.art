@@ -57,14 +57,19 @@ checkedLocalDescriptor: function [path][
     null
 ]
 
-listLocalDirectory: function [path][
+checkedLocalDirectoryEntries: function [path][
     fd: checkedLocalDescriptor path
-    if null? fd [return []]
+    if null? fd [return null]
     procPath: descriptorPath fd
-    entries: []
+    entries: null
     if directory? procPath [discard try [entries: list.relative procPath]]
     discard closeLocal fd
     entries
+]
+
+listLocalDirectory: function [path][
+    entries: checkedLocalDirectoryEntries path
+    switch block? entries [entries][[]]
 ]
 
 localDirectory?: function [path][

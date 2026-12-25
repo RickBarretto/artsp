@@ -26,6 +26,7 @@ packageImports: function [source cursor][
         token: get tokens index
         if (first last token) >= cursor [break]
         if (first token) <> "import" [continue]
+        keyword: first last token
         argument: index + 1
         if argument >= count [continue]
         text: first get tokens argument
@@ -61,7 +62,7 @@ packageImports: function [source cursor][
         part: switch (size segments) = 2 [last segments][null]
         finish: 1 + last last token
         if and? prefix? (first token) "'" suffix? (first token) "!" [dec 'finish]
-        append 'imports #[name: name part: part version: versionText minimum: minimum
+        append 'imports #[keyword: keyword name: name part: part version: versionText minimum: minimum
                           start: first last token end: finish]
         if (size imports) >= 32 [break]
     ]

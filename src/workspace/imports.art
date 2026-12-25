@@ -43,7 +43,7 @@ literalLocalImports: function [source cursor][
         ]
         if not? empty? match path {/[\\:\r\n]/} [continue]
         if or? prefix? path "/" in? (to :char 0) path [continue]
-        append 'imports #[path: path start: start end: 1 + last last token]
+        append 'imports #[keyword: first last entry path: path start: start end: 1 + last last token]
     ]
     imports
 ]

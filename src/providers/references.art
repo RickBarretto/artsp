@@ -32,10 +32,7 @@ addReference: function [results seen uri source occurrence][
     results
 ]
 
-symbolReferences: function [source uri cursor includeDeclaration workspace packageRoot][
-    entry: indexedSource workspace\index uri source
-    target: resolvedReference source uri cursor entry\model workspace packageRoot
-    if not? dictionary? target [return []]
+referenceLocations: function [target includeDeclaration workspace packageRoot files][
     declaration: target\declaration
     targetPath: localFilePath target\uri
     results: []
@@ -58,7 +55,6 @@ symbolReferences: function [source uri cursor includeDeclaration workspace packa
     packageExport: and? string? packageRoot [containsPath (append packageRoot "/cache") targetPath]
     if not? or? packageExport (and? topLevel inWorkspace? workspace\roots targetPath) [return results]
 
-    files: workspaceSourceFiles workspace\roots workspace\documents
     loop values files 'file [
         if not? in? declaration\name file\source [continue]
         indexed: indexedSource workspace\index file\uri file\source
@@ -75,4 +71,12 @@ symbolReferences: function [source uri cursor includeDeclaration workspace packa
         ]
     ]
     results
+]
+
+symbolReferences: function [source uri cursor includeDeclaration workspace packageRoot][
+    entry: indexedSource workspace\index uri source
+    target: resolvedReference source uri cursor entry\model workspace packageRoot
+    if not? dictionary? target [return []]
+    files: workspaceSourceFiles workspace\roots workspace\documents
+    referenceLocations target includeDeclaration workspace packageRoot files
 ]

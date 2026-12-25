@@ -34,7 +34,8 @@ See the [changelog](CHANGELOG.md) for preview behavior and limits.
 - [x] Show signatures and source documentation on hover for imported symbols.
 - [x] Complete symbols from local imports and installed package exports.
 - [x] Find statically resolved references across indexed workspace files.
-- [ ] Enable cross-file rename and call hierarchy where resolution is clear.
+- [x] Rename statically resolved workspace declarations across files.
+- [ ] Add call hierarchy where resolution is clear.
 - [ ] Improve expression boundaries and scope recovery for attributes, aliases,
   infix expressions, executable blocks, and pipelines.
 
