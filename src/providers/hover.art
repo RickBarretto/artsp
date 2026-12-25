@@ -33,10 +33,14 @@ builtinHover: function [metadata][
         append 'details join @["Alias `" metadata\alias "`" notation]
     ]
     sections: @[hoverCode signature]
-    if not? empty? details [append 'sections join.with: " · " details]
 
     if key? metadata "description" [
         if not? empty? metadata\description [append 'sections metadata\description]
+    ]
+    if not? empty? details [
+        append 'sections "---"
+        append 'sections join.with: " · " details
+        append 'sections "---"
     ]
     if key? metadata "attrs" [
         if not? empty? metadata\attrs [
@@ -58,6 +62,7 @@ builtinHover: function [metadata][
     ]
     if key? metadata "source" [
         if prefix? metadata\source "https://" [
+            if (last sections) <> "---" [append 'sections "---"]
             append 'sections join @["[View source](<" metadata\source ">)"]
         ]
     ]
