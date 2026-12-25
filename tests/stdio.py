@@ -265,12 +265,12 @@ def main():
     hover = replies[2]["contents"]
     assert hover["kind"] == "markdown"
     markdown = hover["value"]
-    assert markdown.startswith("Library Collections · Alias `++` (infix)\n\n```arturo\nappend collection :char :string")
+    assert markdown.startswith("```arturo\nappend collection :char :string")
     assert "\n       value :any\n       ~> :string :binary" in markdown
-    assert "\n```\n\nappend value to given collection" in markdown
+    assert "\n```\n\nLibrary Collections · Alias `++` (infix)\n\nappend value to given collection" in markdown
     assert markdown.split("\n\n")[-1].startswith("[View source](<https://")
     assert "**Examples**\n\n```arturo\n" in markdown
-    assert markdown.count("```arturo") == 2
+    assert markdown.count("```arturo") == 5
     assert all(f"**{section}**" not in markdown for section in
                ("Parameters", "Returns"))
     assert "| Attribute |" not in markdown
@@ -282,22 +282,22 @@ def main():
 
     constant_hover = replies[51]["contents"]["value"]
     assert "```arturo\ntrue :logical\n```" in constant_hover
-    assert constant_hover.startswith("Library Logic\n\n")
+    assert constant_hover.startswith("```arturo\ntrue :logical\n```\n\nLibrary Logic")
     assert "| Attribute |" not in constant_hover
     assert all(f"**{section}**" not in constant_hover for section in
                ("Parameters", "Attributes", "Returns", "Examples"))
 
     replace_hover = replies[52]["contents"]["value"]
     assert replace_hover.startswith(
-        "Library Strings\n\n"
         "```arturo\n"
         "replace string :string :literal :pathliteral\n"
         "        match :string :regex :block\n"
         "        replacement :string :block\n"
         "        ~> :string :nothing\n"
-        "```\n\n"
+        "```\n\nLibrary Strings\n\n"
     )
     assert "**Examples**\n\n```arturo\n" in replace_hover
+    assert replace_hover.count("\n```\n\n```arturo\n") == 2
     assert replies[20] is None
     assert replies[21] is None
     assert {item["label"] for item in replies[3]} == {"import", "export", "memoize", "inline"}
