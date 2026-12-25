@@ -1,5 +1,5 @@
 hoverTypes: function [types][
-    join.with: " | " map types 'kind [join @["`:" to :string kind "`"]]
+    join.with: " | " map types 'kind [append ":" to :string kind]
 ]
 
 hoverCode: function [source][
@@ -9,41 +9,34 @@ hoverCode: function [source][
 ]
 
 builtinHover: function [metadata][
-    signature: metadata\name
+    signature: new metadata\name
+    indent: repeat " " (1 + size signature)
     if key? metadata "args" [
-        signature: join.with: " " append @[signature] keys metadata\args
-    ]
-    sections: @[hoverCode signature]
-    module: switch key? metadata "module" [join @[" · " metadata\module]][""]
-    append 'sections join @[hoverTypes @[metadata\type] module]
-
-    if key? metadata "description" [
-        if not? empty? metadata\description [append 'sections metadata\description]
-    ]
-    if key? metadata "alias" [
-        notation: switch and? key? metadata "infix?" (get metadata "infix?") [" (infix)"][""]
-        append 'sections join @["**Alias** `" metadata\alias "`" notation]
-    ]
-    if key? metadata "args" [
-        if not? empty? metadata\args [
-            rows: @["**Parameters**" ""]
-            loop keys metadata\args 'name [
-                append 'rows join @["- `" name "` — " hoverTypes get metadata\args name]
-            ]
-            append 'sections join.with: "\n" rows
+        separator: " "
+        loop keys metadata\args 'name [
+            append 'signature join @[separator name " " hoverTypes get metadata\args name]
+            separator: append "\n" indent
         ]
     ]
     if key? metadata "returns" [
         if not? empty? metadata\returns [
-            append 'sections join @["**Returns** " hoverTypes metadata\returns]
+            append 'signature join @["\n" indent "-> " hoverTypes metadata\returns]
         ]
+    ]
+    if metadata\type <> :function [
+        append 'signature join @[" " hoverTypes @[metadata\type]]
+    ]
+    sections: @[hoverCode signature]
+
+    if key? metadata "description" [
+        if not? empty? metadata\description [append 'sections metadata\description]
     ]
     if key? metadata "attrs" [
         if not? empty? metadata\attrs [
             rows: @["**Attributes**" ""]
             loop keys metadata\attrs 'name [
                 attribute: get metadata\attrs name
-                row: join @["- `." name "` — " hoverTypes attribute\types]
+                row: join @["- `." name "` — `" hoverTypes attribute\types "`"]
                 if not? empty? attribute\description [
                     append 'row join @[" — " attribute\description]
                 ]
@@ -56,13 +49,20 @@ builtinHover: function [metadata][
         examples: select metadata\example 'example [not? empty? strip example]
         if not? empty? examples [
             append 'sections "**Examples**"
-            loop examples 'example [append 'sections hoverCode example]
+            append 'sections hoverCode join.with: "\n\n" examples
         ]
+    ]
+    details: []
+    if key? metadata "module" [append 'details metadata\module]
+    if key? metadata "alias" [
+        notation: switch and? key? metadata "infix?" (get metadata "infix?") [" (infix)"][""]
+        append 'details join @["Alias `" metadata\alias "`" notation]
     ]
     if key? metadata "source" [
         if prefix? metadata\source "https://" [
-            append 'sections join @["[View source](<" metadata\source ">)"]
+            append 'details join @["[View source](<" metadata\source ">)"]
         ]
     ]
+    if not? empty? details [append 'sections join.with: " · " details]
     #[contents: #[kind: "markdown" value: join.with: "\n\n" sections]]
 ]
