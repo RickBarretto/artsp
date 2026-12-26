@@ -1,0 +1,60 @@
+hierarchyItem: function [source uri declaration][
+    selection: occurrenceRange source declaration
+    #[name: declaration\name kind: declaration\kind uri: uri
+      range: #[start: selection\start end: documentPosition source declaration\end]
+      selectionRange: selection data: declaration\start]
+]
+
+prepareCallHierarchy: function [source uri cursor model][
+    target: occurrenceAt model\calls cursor
+    loop model\declarations 'declaration [
+        if declaration\kind <> 12 [continue]
+        selected: switch dictionary? target [
+            target\binding = declaration\start
+        ][
+            and? cursor >= declaration\start cursor =< (declaration\start + size declaration\name)
+        ]
+        if selected [return @[hierarchyItem source uri declaration]]
+    ]
+    []
+]
+
+callHierarchy: function [item incoming workspace][
+    if not? dictionary? item [return []]
+    if not? all? @[key? item "uri" key? item "data" key? item "name"] [return []]
+    uri: item\uri
+    if not? and? string? uri integer? item\data [return []]
+    if not? key? workspace\documents uri [return []]
+
+    source: get workspace\documents uri
+    entry: indexedSource workspace\index uri source
+    declarations: #[]
+    loop entry\model\declarations 'declaration [
+        if declaration\kind = 12 [
+            set declarations (to :string declaration\start) declaration
+        ]
+    ]
+    binding: to :string item\data
+    if not? key? declarations binding [return []]
+    target: get declarations binding
+    if target\name <> item\name [return []]
+
+    results: #[]
+    loop entry\model\calls 'call [
+        if null? call\caller [continue]
+        origin: switch incoming [call\binding][call\caller]
+        if origin <> target\start [continue]
+        peer: to :string switch incoming [call\caller][call\binding]
+        if not? key? declarations peer [continue]
+        if not? key? results peer [
+            declaration: get declarations peer
+            endpoint: switch incoming ["from"]["to"]
+            edge: #[fromRanges: []]
+            set edge endpoint hierarchyItem source uri declaration
+            set results peer edge
+        ]
+        edge: get results peer
+        append 'edge\fromRanges occurrenceRange source call
+    ]
+    values results
+]

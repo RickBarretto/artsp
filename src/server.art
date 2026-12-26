@@ -15,6 +15,7 @@ import ./{providers/code-actions.art}!
 import ./{providers/document-symbols.art}!
 import ./{providers/workspace-symbols.art}!
 import ./{providers/references.art}!
+import ./{providers/call-hierarchy.art}!
 import ./{providers/workspace-rename.art}!
 import ./{providers/hover.art}!
 import ./{providers/documentation-links.art}!
@@ -121,7 +122,7 @@ dispatch: function [message][
                     set workspace "packageInstallQuickFix" true = get options "packageInstallQuickFix"
                 ]
             ]
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true callHierarchyProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
         ]
         "workspace/didChangeWorkspaceFolders" -> do [
             removed: workspaceRoots #[workspaceFolders: params\event\removed]
@@ -227,6 +228,20 @@ dispatch: function [message][
             uri: params\textDocument\uri
             result: switch key? documents uri [documentSymbols get documents uri][[]]
         ]
+        "textDocument/prepareCallHierarchy" -> do [
+            result: []
+            uri: params\textDocument\uri
+            if key? documents uri [
+                source: get documents uri
+                cursor: positionIndex source params\position
+                if integer? cursor [
+                    entry: indexedSource workspace\index uri source
+                    result: prepareCallHierarchy source uri cursor entry\model
+                ]
+            ]
+        ]
+        "callHierarchy/incomingCalls" -> do [result: callHierarchy params\item true workspace]
+        "callHierarchy/outgoingCalls" -> do [result: callHierarchy params\item false workspace]
         "textDocument/references" -> do [
             uri: params\textDocument\uri
             result: []
