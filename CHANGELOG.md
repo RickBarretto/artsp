@@ -1,7 +1,7 @@
 Changelog
 =========
 
-## Unreleased (v0.3.0)
+## v0.3.0 — December 26, 2026
 
 This release adds project-wide diagnostics and Quick Fixes, workspace auto-imports,
 and first-pass type hints for values and pipelines. It also improves support for
@@ -35,6 +35,80 @@ Arturo aliases, Unitt tests, and source documentation.
   documentation from hovers. Package hovers link to pkgr.art.
 - Improve call hierarchy and expression-boundary recovery for infix calls,
   pipelines, attributes, aliases, and executable blocks.
+
+### Try v0.3.0 in VS Code
+
+ArtSP requires Arturo 0.11.1 on Linux or WSL. Install the language server
+package in the environment that runs the VS Code extension host:
+
+```sh
+arturo -p install artsp 0.3.0
+```
+
+For a source checkout, open `extension/` as the workspace and run `bun dev`.
+Set `arturo.languageServer.executable` in the Extension Development Host's
+User settings to the absolute path of `artsp/bin/artsp`:
+
+```json
+{
+  "arturo.languageServer.executable": "/absolute/path/to/lsp/artsp/bin/artsp"
+}
+```
+
+Create `helpers.art` and `main.art` in the same folder:
+
+```arturo
+; helpers.art
+double: function [value :integer][value * 2]
+```
+
+```arturo
+; main.art
+import ./{helpers}!
+print double 5
+```
+
+In VS Code, press <kbd>F12</kbd> on `double` to open its definition. Hover to
+see its signature, or press <kbd>F2</kbd> to rename it and its resolved uses.
+Press <kbd>Shift+F12</kbd> to find references and <kbd>Ctrl+T</kbd> /
+<kbd>Cmd+T</kbd> to search workspace symbols.
+
+To try workspace auto-imports, temporarily remove the import in `main.art` and
+type `dou`. Choose `double` from completion and select **Add import**. To try
+the unresolved-call diagnostic and its Quick Fixes, add:
+
+```arturo
+tripleVal 4
+```
+
+ArtSP reports `tripleVal` as an error. Press <kbd>Ctrl+.</kbd> /
+<kbd>Cmd+.</kbd> to add an ignore comment or create a definition in the
+current scope.
+
+Type inference appears on assignments, collections, and pipeline results:
+
+```arturo
+items: [1 2 3]
+head: items | first
+second: items | get 1
+```
+
+The block is inferred as a block of integers, and both results as integers.
+Hover over `items`, `head`, or `second` to inspect the inferred type.
+
+Unitt test bodies receive the same navigation and diagnostics. Type `expects`
+or `expects.be` inside this example to try signature help and attribute
+completion while the call is still incomplete:
+
+```arturo
+import.version:4.0.1 {unitt}!
+
+describe "Arturo" [
+    it "should double a value" [
+        expects (double 5) 10
+    ]
+]
+```
 
 ## v0.2.0
 
