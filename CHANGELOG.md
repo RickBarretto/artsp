@@ -1,7 +1,42 @@
 Changelog
 =========
 
-## Unreleased (v0.2.0)
+## Unreleased (v0.3.0)
+
+This release adds project-wide diagnostics and Quick Fixes, workspace auto-imports,
+and first-pass type hints for values and pipelines. It also improves support for
+Arturo aliases, Unitt tests, and source documentation.
+
+### Diagnose unresolved names and package imports
+
+- Report unresolved calls as errors, including names used inside Unitt test
+  bodies. Offer Quick Fixes to ignore a diagnostic or create a definition in
+  the current scope.
+- Explain missing, ambiguous, and stale package imports. Offer fixes to remove
+  unused imports, install a package, or pin an import to an installed or latest
+  remote version.
+- Warn when package imports are unpinned and offer fixes for the latest
+  installed version or the latest remote version.
+- Refresh diagnostics in open files when an imported local file changes.
+
+### Complete workspace names and show inferred types
+
+- Offer workspace declarations as completions and add an import Quick Fix when
+  a unique local definition is found.
+- Show inferred types for assigned values, pipeline stages, and block elements.
+  Collection operations such as `first` and `get` preserve known element types.
+- Improve signature help for attributes and hide private parameter prefixes.
+  Incomplete Unitt calls now receive hints at test boundaries.
+
+### Follow Arturo symbols and documentation
+
+- Add Quick Fixes between built-in function names and their symbolic aliases.
+- Link built-in source navigation to Arturo's source and open the official
+  documentation from hovers. Package hovers link to pkgr.art.
+- Improve call hierarchy and expression-boundary recovery for infix calls,
+  pipelines, attributes, aliases, and executable blocks.
+
+## v0.2.0
 
 ArtSP can follow local and installed package imports across files. The editor
 uses the same resolution for navigation, hover, and completion.

@@ -20,7 +20,7 @@ descriptors, and optional declarations are read as data.
 
 See the [changelog](CHANGELOG.md) for preview behavior and limits.
 
-## Next milestone
+## Shipped since v0.1.0
 
 - [x] Go to Definition across direct, literal local imports in the same
   workspace root. Open buffers take precedence over disk contents.
@@ -35,11 +35,11 @@ See the [changelog](CHANGELOG.md) for preview behavior and limits.
 - [x] Complete symbols from local imports and installed package exports.
 - [x] Find statically resolved references across indexed workspace files.
 - [x] Rename statically resolved workspace declarations across files.
-- [ ] Add call hierarchy where resolution is clear.
-- [ ] Improve expression boundaries and scope recovery for attributes, aliases,
+- [x] Add call hierarchy where resolution is clear.
+- [x] Improve expression boundaries and scope recovery for attributes, aliases,
   infix expressions, executable blocks, and pipelines.
 
-## Later milestones
+## Future milestones
 
 - [ ] Read native typed parameters, documentation annotations, and optional
   `.d.art` signatures and shapes as inputs to type inference.
