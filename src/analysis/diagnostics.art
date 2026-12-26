@@ -25,16 +25,40 @@ simpleAssignmentValue: function [source tokens index finish][
     not? empty? match gap {/[\r\n]/}
 ]
 
+callHeadWithArgument?: function [source tokens index finish][
+    if (index + 1) >= size tokens [return false]
+    following: get tokens (index + 1)
+    argument: first following
+    if not? or? (isDefinitionName argument) or? (blockStart? argument) (argument = "(") [
+        if empty? match argument {/^(?:[0-9'"«]|:[A-Za-z_]|\x7b)/} [return false]
+    ]
+    nextStart: first last following
+    if nextStart > finish [
+        if not? empty? match (slice source finish (nextStart - 1)) {/[\r\n]/} [return false]
+    ]
+    if index = 0 [return true]
+    previous: get tokens (index - 1)
+    text: first previous
+    if or? in? text ["[" "@[" "(" "|"] suffix? text ":" [return true]
+    previousEnd: 1 + last last previous
+    currentStart: first last get tokens index
+    if previousEnd >= currentStart [return false]
+    not? empty? match (slice source previousEnd (currentStart - 1)) {/[\r\n]/}
+]
+
 ; Syntax checks work from tokens so quoted data and comments are opaque.
-sourceDiagnostics: function [source catalog][
+sourceDiagnostics: function [source catalog model][
     issues: []
     if (size source) > 65536 [return issues]
     tokens: definitionTokens source
-    model: sourceIndex source
     bound: #[]
     loop model\occurrences 'entry [
         set bound (to :string entry\start) true
     ]
+    unresolved: #[]
+    loop model\unresolved 'entry [set unresolved (to :string entry\start) true]
+    declaredNames: #[]
+    loop model\declarations 'declaration [set declaredNames declaration\name true]
     pending: []
     owner: null
     expectedAttribute: null
@@ -62,6 +86,13 @@ sourceDiagnostics: function [source catalog][
                     append 'issues #[start: start end: finish severity: 1 code: "mismatched-delimiter"
                                      message: append "Expected " opener\closer]
                 ]
+            ]
+        ]
+
+        if and? key? unresolved (to :string start) not? key? catalog token [
+            if and? not? key? declaredNames token callHeadWithArgument? source tokens index finish [
+                append 'issues #[start: start end: finish severity: 2 code: "unresolved-call"
+                                 name: token message: append "Unresolved call: " token]
             ]
         ]
 
