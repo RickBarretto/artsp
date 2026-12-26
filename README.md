@@ -135,3 +135,16 @@ Documentation
 - Navigation and rename work within the current document. Signature help
   covers prefix calls. Cancellation can discard a reply after a handler
   finishes.
+
+
+FAQ
+---
+
+### What's in a name?
+
+The name ArtSP comes from **Arturo** and **Language Server Protocol**. I went
+with ArtSP because it sounds better than ArtLSP.
+
+While designing the logo, the letters **SP** made me think of São Paulo. An
+**art museum** felt fitting for ArtSP, so I modeled the scorpion’s body on the
+building of MASP, the São Paulo Museum of Art.
