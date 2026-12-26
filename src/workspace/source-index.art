@@ -4,7 +4,7 @@ indexedSource: function [index uri source][
         entry: get entries uri
         if entry\source = source [return entry]
     ]
-    model: #[occurrences: [] unresolved: [] functions: #[] declarations: []]
+    model: #[occurrences: [] unresolved: [] functions: #[] declarations: [] calls: [] reassigned: #[]]
     if (size source) > 65536 [
         return #[source: source model: model exports: [] complete: false]
     ]

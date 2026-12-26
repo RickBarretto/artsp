@@ -236,7 +236,7 @@ dispatch: function [message][
                 cursor: positionIndex source params\position
                 if integer? cursor [
                     entry: indexedSource workspace\index uri source
-                    result: prepareCallHierarchy source uri cursor entry\model
+                    result: prepareCallHierarchy source uri cursor entry\model workspace
                 ]
             ]
         ]

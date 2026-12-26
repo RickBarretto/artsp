@@ -47,7 +47,7 @@ literalAssignmentType: function [tokens index][
 ]
 
 sourceIndex: function [source][
-    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: [] calls: []]]
+    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: [] calls: [] reassigned: #[]]]
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
     ends: blockEnds tokens
     count: size tokens
@@ -159,6 +159,7 @@ sourceIndex: function [source][
             ]
             if not? resolved [
                 append 'unresolved #[name: text start: first span]
+                append 'calls #[name: text start: first span binding: null caller: scope\owner]
                 if key? flowArguments text [
                     markFlowBlocks tokens ends executable (index + 1) get flowArguments text
                 ]
@@ -170,7 +171,7 @@ sourceIndex: function [source][
     if not? empty? reassigned [
         calls: select calls 'call [not? key? reassigned (to :string call\binding)]
     ]
-    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations calls: calls]
+    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations calls: calls reassigned: reassigned]
 ]
 
 sourceOccurrences: function [source][

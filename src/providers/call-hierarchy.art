@@ -5,12 +5,29 @@ hierarchyItem: function [source uri declaration][
       selectionRange: selection data: declaration\start]
 ]
 
-prepareCallHierarchy: function [source uri cursor model][
-    target: occurrenceAt model\calls cursor
+hierarchyImport: function [source uri call workspace][
+    if not? in? "import" source [return null]
+    lookup: localImportedDeclarations source uri call\start #[prefix: call\name exact: true] workspace
+    if not? and? lookup\complete key? lookup\symbols call\name [return null]
+    target: get lookup\symbols call\name
+    if not? dictionary? target [return null]
+    if target\declaration\kind <> 12 [return null]
+    entry: indexedSource workspace\index target\uri target\source
+    if key? entry\model\reassigned (to :string target\declaration\start) [return null]
+    target
+]
+
+prepareCallHierarchy: function [source uri cursor model workspace][
+    call: occurrenceAt model\calls cursor
+    if and? dictionary? call [null? call\binding] [
+        imported: hierarchyImport source uri call workspace
+        if dictionary? imported [return @[hierarchyItem imported\source imported\uri imported\declaration]]
+        return []
+    ]
     loop model\declarations 'declaration [
         if declaration\kind <> 12 [continue]
-        selected: switch dictionary? target [
-            target\binding = declaration\start
+        selected: switch dictionary? call [
+            call\binding = declaration\start
         ][
             and? cursor >= declaration\start cursor =< (declaration\start + size declaration\name)
         ]
@@ -19,42 +36,91 @@ prepareCallHierarchy: function [source uri cursor model][
     []
 ]
 
+hierarchyDeclarations: function [model][
+    declarations: #[]
+    loop model\declarations 'declaration [
+        if declaration\kind = 12 [set declarations (to :string declaration\start) declaration]
+    ]
+    declarations
+]
+
+hierarchyEdges: function [results file model declarations target incoming workspace][
+    endpoint: switch incoming ["from"]["to"]
+    ownFile: file\uri = target\uri
+    targetPath: localFilePath target\uri
+    loop model\calls 'call [
+        if null? call\caller [continue]
+        callerKey: to :string call\caller
+        if not? key? declarations callerKey [continue]
+        switch incoming [
+            if call\name <> target\declaration\name [continue]
+            switch null? call\binding [
+                imported: hierarchyImport file\source file\uri call workspace
+                if null? imported [continue]
+                if or? (localFilePath imported\uri) <> targetPath
+                       imported\declaration\start <> target\declaration\start [continue]
+            ][
+                if or? not? ownFile call\binding <> target\declaration\start [continue]
+            ]
+            peer: #[uri: file\uri source: file\source declaration: get declarations callerKey]
+        ][
+            if call\caller <> target\declaration\start [continue]
+            switch null? call\binding [
+                peer: hierarchyImport file\source file\uri call workspace
+                if null? peer [continue]
+            ][
+                binding: to :string call\binding
+                if not? key? declarations binding [continue]
+                peer: #[uri: file\uri source: file\source declaration: get declarations binding]
+            ]
+        ]
+        key: join @[peer\uri "#" to :string peer\declaration\start]
+        if not? key? results key [
+            edge: #[fromRanges: []]
+            set edge endpoint hierarchyItem peer\source peer\uri peer\declaration
+            set results key edge
+        ]
+        edge: get results key
+        append 'edge\fromRanges occurrenceRange file\source call
+    ]
+]
+
 callHierarchy: function [item incoming workspace][
     if not? dictionary? item [return []]
     if not? all? @[key? item "uri" key? item "data" key? item "name"] [return []]
     uri: item\uri
     if not? and? string? uri integer? item\data [return []]
-    if not? key? workspace\documents uri [return []]
-
-    source: get workspace\documents uri
-    entry: indexedSource workspace\index uri source
-    declarations: #[]
-    loop entry\model\declarations 'declaration [
-        if declaration\kind = 12 [
-            set declarations (to :string declaration\start) declaration
+    path: localFilePath uri
+    file: null
+    switch key? workspace\documents uri [
+        file: #[uri: uri source: get workspace\documents uri]
+    ][
+        if and? string? path [and? suffix? path ".art" inWorkspace? workspace\roots path] [
+            file: readLocalImport path workspace\documents
         ]
     ]
+    if null? file [return []]
+
+    entry: indexedSource workspace\index file\uri file\source
+    declarations: hierarchyDeclarations entry\model
     binding: to :string item\data
     if not? key? declarations binding [return []]
-    target: get declarations binding
-    if target\name <> item\name [return []]
-
+    declaration: get declarations binding
+    if declaration\name <> item\name [return []]
+    target: #[uri: file\uri declaration: declaration]
     results: #[]
-    loop entry\model\calls 'call [
-        if null? call\caller [continue]
-        origin: switch incoming [call\binding][call\caller]
-        if origin <> target\start [continue]
-        peer: to :string switch incoming [call\caller][call\binding]
-        if not? key? declarations peer [continue]
-        if not? key? results peer [
-            declaration: get declarations peer
-            endpoint: switch incoming ["from"]["to"]
-            edge: #[fromRanges: []]
-            set edge endpoint hierarchyItem source uri declaration
-            set results peer edge
+    hierarchyEdges results file entry\model declarations target incoming workspace
+    if and? incoming and? null? declaration\parent string? path [
+        if inWorkspace? workspace\roots path [
+            files: workspaceSourceFiles workspace\roots workspace\documents
+            loop keys files 'candidatePath [
+                if candidatePath = path [continue]
+                caller: get files candidatePath
+                if not? and? (in? declaration\name caller\source) in? "import" caller\source [continue]
+                indexed: indexedSource workspace\index caller\uri caller\source
+                hierarchyEdges results caller indexed\model (hierarchyDeclarations indexed\model) target true workspace
+            ]
         ]
-        edge: get results peer
-        append 'edge\fromRanges occurrenceRange source call
     ]
     values results
 ]
