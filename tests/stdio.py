@@ -97,6 +97,23 @@ def main():
             (10, 0, len("print ")),
         ]),
         *document_requests("textDocument/signatureHelp", "untitled:block", "append [1 2] ", [(11, 0, 13)]),
+        *(
+            message
+            for request, source in [
+                (101, "print 2 + "),
+                (102, "append [1] ++ "),
+                (103, "2 | add 3 | mul "),
+                (104, "combine: function [left right][left + right]\n2 | combine "),
+                (105, 'join.with: ("-") '),
+                (106, "print 2 ; left operand\n+ "),
+                (107, "2 | "),
+                (108, "2 | inc "),
+            ]
+            for message in document_requests(
+                "textDocument/signatureHelp", f"untitled:expression-{request}",
+                source, [(request, source.count("\n"), len(source.split("\n")[-1]))],
+            )
+        ),
         *document_requests("textDocument/definition", "untitled:definition",
                            'print "🌍" price: 5\r\n'
                            'calculate: function [price :integer quantity][\r\n'
@@ -222,7 +239,13 @@ def main():
                 ("typing", "append [1]"),
                 ("multiline", "append [1]\n2\nnext: 1"),
                 ("data", "items: [append [1]\nlabel: 1]"),
-                ("infix", "append [1] + 2\nnext: 1"),
+                ("infix-operand", "print (2 +)"),
+                ("infix-parent", "append [1] + 2\nnext: 1"),
+                ("infix-tight", "print (add 1-3)"),
+                ("infix-complete", "print 2 + 3 * 4\nnext: 1"),
+                ("pipeline", "print (2 | add)"),
+                ("pipeline-typing", "2 | add "),
+                ("pipeline-complete", "2 | add 3 | mul 4\nnext: 1"),
             ]
         ),
         change("untitled:arity-user", 2, edit(1, 21, 1, 21, " 3")),
@@ -426,16 +449,29 @@ def main():
     for name, line, column, function, argument in [
         ("user", 1, 8, "calculate", "quantity"),
         ("nested", 0, 7, "replace", "replacement"),
+        ("infix-operand", 0, 9, "add", "valueB"),
+        ("infix-parent", 0, 0, "append", "value"),
+        ("infix-tight", 0, 7, "add", "valueB"),
+        ("pipeline", 0, 11, "add", "valueB"),
     ]:
         diagnostic, = by_uri["untitled:arity-" + name]
         assert diagnostic["code"] == "missing-argument" and diagnostic["severity"] == 2
         assert diagnostic["range"]["start"] == {"line": line, "character": column}
         assert diagnostic["message"] == f"Possible missing argument for {function}: {argument}"
-    for name in ("typing", "multiline", "data", "infix"):
+    for name in ("typing", "multiline", "data", "infix-complete",
+                 "pipeline-typing", "pipeline-complete"):
         assert by_uri["untitled:arity-" + name] == [], by_uri["untitled:arity-" + name]
     updated_arity = next(event for event in published
                          if event["uri"] == "untitled:arity-user" and event["version"] == 2)
     assert updated_arity["diagnostics"] == []
+    for request, function, argument in [
+        (101, "add", 1), (102, "append", 1), (103, "mul", 1),
+        (104, "combine", 1), (105, "join", 0), (106, "add", 1),
+    ]:
+        signature = replies[request]
+        assert signature["signatures"][0]["label"].split()[0] == function, signature
+        assert signature["activeParameter"] == argument, signature
+    assert replies[107] is None and replies[108] is None
     assert cancelled == [41], cancelled
     assert replies["41"] == outline and replies[99] == outline
     assert replies[4] is None

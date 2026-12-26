@@ -23,6 +23,7 @@ import ./{providers/imported-hover.art}!
 import ./{providers/completion.art}!
 
 catalog: buildBuiltinIndex builtinNames
+infixAliases: buildInfixAliases catalog
 hoverAliases: buildHoverAliases catalog
 workspace: #[roots: [] documents: #[] versions: #[] index: #[entries: #[]] packageInstallQuickFix: false completionLabelDetails: false versionedEdits: false]
 packageRoot: null
