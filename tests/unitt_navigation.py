@@ -68,6 +68,7 @@ def main():
             location(uri, 11, 0, 9)["range"],
         ]
         assert all(issue["message"] == "Unresolved call: tripleVal" for issue in before)
+        assert all(issue["severity"] == 1 for issue in before), before
         assert not after, after
     print("ArtSP Unitt navigation and unresolved call tests passed")
 

@@ -91,7 +91,7 @@ sourceDiagnostics: function [source catalog model][
 
         if and? key? unresolved (to :string start) not? key? catalog token [
             if and? not? key? declaredNames token callHeadWithArgument? source tokens index finish [
-                append 'issues #[start: start end: finish severity: 2 code: "unresolved-call"
+                append 'issues #[start: start end: finish severity: 1 code: "unresolved-call"
                                  name: token message: append "Unresolved call: " token]
             ]
         ]
