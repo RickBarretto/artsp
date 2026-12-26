@@ -1,0 +1,178 @@
+aliasOperand: function [tokens ends index source model catalog][
+    if index >= size tokens [return null]
+    token: get tokens index
+    word: first token
+    span: last token
+    endIndex: index
+    switch or? blockStart? word word = "(" [
+        endIndex: nextBlockEnd ends index (size tokens)
+        if endIndex >= size tokens [return null]
+    ][
+        switch isDefinitionName word [
+            occurrence: occurrenceAt model\occurrences (first span)
+            switch dictionary? occurrence [
+                if key? model\functions (to :string occurrence\binding) [return null]
+            ][
+                if not? key? catalog word [return null]
+                metadata: get catalog word
+                if metadata\type = :function [return null]
+            ]
+        ][
+            if empty? match word {/^(?:[0-9]|["'«{]|:[A-Za-z_])/} [return null]
+        ]
+    ]
+    finish: 1 + last last get tokens endIndex
+    #[endIndex: endIndex text: sourceGap source (first span) finish]
+]
+
+rewriteInfixAlias: function [source tokens index target reverse model catalog][
+    metadata: target\metadata
+    if not? key? metadata "args" [return null]
+    arity: size metadata\args
+    if arity < 2 [return null]
+    ends: blockEnds tokens
+    start: target\start
+    startIndex: index
+    operands: []
+    cursor: index + 1
+    if reverse [
+        left: index - 1
+        if left < 0 [return null]
+        previous: first get tokens left
+        if in? previous ["]" ")"] [
+            loop keys ends 'opening [
+                if (get ends opening) = left [
+                    left: to :integer opening
+                    break
+                ]
+            ]
+        ]
+        operand: aliasOperand tokens ends left source model catalog
+        if null? operand [return null]
+        if operand\endIndex <> (index - 1) [return null]
+        if left > 0 [
+            before: get tokens (left - 1)
+            if key? infixAliases (take (first before) 1) [return null]
+        ]
+        start: first last get tokens left
+        startIndex: left
+        append 'operands operand\text
+        dec 'arity
+    ]
+    loop 1..arity 'argument [
+        operand: aliasOperand tokens ends cursor source model catalog
+        if null? operand [return null]
+        append 'operands operand\text
+        cursor: operand\endIndex + 1
+    ]
+    finish: 1 + last last get tokens (cursor - 1)
+    if cursor < size tokens [
+        following: get tokens cursor
+        text: first following
+        if or? text = "|" key? infixAliases (take text 1) [return null]
+    ]
+    ; Keep comments between operands with their original expression.
+    loop (slice tokens index (cursor - 1)) 'entry [
+        if prefix? first entry ";" [return null]
+    ]
+    if not? empty? match (sourceGap source start finish) {/[\r\n]/} [return null]
+
+    switch reverse [
+        rewritten: join.with: " " append @[metadata\name] operands
+    ][
+        rewritten: join.with: " " append @[(first operands) metadata\alias] (slice operands 1 ((size operands) - 1))
+    ]
+    grouped: false
+    if startIndex > 0 [
+        opening: startIndex - 1
+        if "(" = first get tokens opening [
+            grouped: cursor = nextBlockEnd ends opening (neg 1)
+        ]
+    ]
+    replacement: switch grouped [rewritten][join @["(" rewritten ")"]]
+    #[start: start end: finish text: replacement]
+]
+
+aliasActions: function [uri version source params model catalog aliases][
+    if (size source) > 65536 [return []]
+    if key? params\context "only" [
+        if not? in? "quickfix" params\context\only [return []]
+    ]
+    cursor: positionIndex source params\range\start
+    if null? cursor [return []]
+    tokens: definitionTokens source
+    target: hoverAliasAt source cursor aliases
+    if and? null? target cursor > 0 [
+        previousAlias: hoverAliasAt source (cursor - 1) aliases
+        if and? dictionary? previousAlias [previousAlias\end = cursor] [target: previousAlias]
+    ]
+    reverse: dictionary? target
+    index: neg 1
+    loop tokens 'token [
+        inc 'index
+        span: last token
+        start: first span
+        finish: 1 + last span
+        if start > cursor [break]
+        if reverse [
+            if start <> target\start [continue]
+            if not? key? model\aliasSites (to :string start) [return []]
+            break
+        ]
+        word: first token
+        if cursor > finish [continue]
+        if not? key? catalog word [continue]
+        metadata: get catalog word
+        if not? key? metadata "alias" [return []]
+        resolved: occurrenceAt model\unresolved start
+        if not? or? dictionary? resolved key? model\aliasSites (to :string start) [return []]
+        target: #[metadata: metadata start: start end: finish]
+        break
+    ]
+    if null? target [return []]
+    metadata: target\metadata
+    if index > 0 [
+        previous: first get tokens (index - 1)
+        if previous = "|" [return []]
+    ]
+    alias: metadata\alias
+    ; These spellings are also part of Arturo's label, path, and range syntax.
+    if in? alias [":" "./" ".."] [return []]
+    if reverse [
+        loop model\occurrences 'occurrence [
+            if occurrence\name = metadata\name [return []]
+        ]
+    ]
+    infix: and? key? metadata "infix?" [get metadata "infix?"]
+    switch infix [
+        if reverse [
+            ; Merge multi-character infix symbols before looking at operands.
+            syntax: map (callTokens source infixAliases) 'entry [@[entry\text entry\span]]
+            tokens: select syntax 'token [not? lineBreakToken? first token]
+            index: 0
+            while [index < size tokens][
+                if (first last get tokens index) = target\start [break]
+                inc 'index
+            ]
+            if index >= size tokens [return []]
+            if (first get tokens index) <> alias [return []]
+        ]
+        edit: rewriteInfixAlias source tokens index target reverse model catalog
+        if null? edit [return []]
+    ][
+        replacement: switch reverse [append metadata\name " "][alias]
+        if and? not? reverse in? alias ["@" "#"] [
+            if target\end >= size source [return []]
+            tail: sourceGap source target\end (size source)
+            if empty? match tail {/^[ \t]*\[/} [return []]
+        ]
+        edit: #[start: target\start end: target\end text: replacement]
+    ]
+    before: switch reverse [alias][metadata\name]
+    after: switch reverse [metadata\name][alias]
+    title: join @["Replace " before " with " after]
+    range: #[start: documentPosition source edit\start end: documentPosition source edit\end]
+    change: #[textDocument: #[uri: uri version: version]
+              edits: @[#[range: range newText: edit\text]]]
+    @[#[title: title kind: "quickfix" edit: #[documentChanges: @[change]]]]
+]

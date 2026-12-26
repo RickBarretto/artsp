@@ -49,7 +49,7 @@ literalAssignmentType: function [tokens index][
 ]
 
 sourceIndex: function [source][
-    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: [] calls: [] reassigned: #[] testBodies: #[]]]
+    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: [] calls: [] reassigned: #[] testBodies: #[] aliasSites: #[]]]
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
     ends: blockEnds tokens
     count: size tokens
@@ -64,6 +64,7 @@ sourceIndex: function [source][
     executable: #[]
     testBlocks: #[]
     testBodies: #[]
+    aliasSites: #[]
     unittEnd: null
     if and? in? "unitt" source in? "import" source [
         loop (packageImports source (size source)) 'spec [
@@ -84,6 +85,7 @@ sourceIndex: function [source][
             inc 'index
             continue
         ]
+        if in? text ["#[" "@["] [set aliasSites (to :string first span) true]
         if blockStart? text [
             blockKey: to :string index
             if key? testBlocks blockKey [
@@ -128,6 +130,8 @@ sourceIndex: function [source][
             append 'occurrences #[name: name start: declarationStart binding: binding]
 
             if dictionary? shape [
+                operator: get tokens (index + 1)
+                set aliasSites (to :string first last operator) true
                 bindings: #[]
                 parameters: []
                 display: @[name]
@@ -160,6 +164,9 @@ sourceIndex: function [source][
                                        end: (1 + last span) parent: null
                                        valueType: literalAssignmentType tokens (index + 1)]
             ]
+        ]
+        if not? empty? match text {/^[^A-Za-z0-9_'"«{.:\[\]()]/} [
+            set aliasSites (to :string first span) true
         ]
         if isDefinitionName text [
             resolved: false
@@ -196,7 +203,7 @@ sourceIndex: function [source][
     if not? empty? reassigned [
         calls: select calls 'call [not? key? reassigned (to :string call\binding)]
     ]
-    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations calls: calls reassigned: reassigned testBodies: testBodies]
+    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations calls: calls reassigned: reassigned testBodies: testBodies aliasSites: aliasSites]
 ]
 
 sourceOccurrences: function [source][

@@ -12,6 +12,7 @@ import ./{workspace/source-index.art}!
 import ./{workspace/imports.art}!
 import ./{workspace/packages.art}!
 import ./{providers/code-actions.art}!
+import ./{providers/alias-actions.art}!
 import ./{providers/document-symbols.art}!
 import ./{providers/workspace-symbols.art}!
 import ./{providers/references.art}!
@@ -342,6 +343,9 @@ dispatch: function [message][
                 source: get documents uri
                 result: diagnosticActions uri (get versions uri) source params
                           (diagnosticIssues uri source) workspace\packageInstallQuickFix
+                entry: indexedSource workspace\index uri source
+                aliases: aliasActions uri (get versions uri) source params entry\model catalog hoverAliases
+                result: append result aliases
             ]
         ]
         "textDocument/hover" -> do [
