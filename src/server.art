@@ -54,9 +54,24 @@ cursorColumn: function [line position][
     column
 ]
 
+reportUnresolvedCall?: function [uri source issue packageIssues][
+    loop packageIssues 'missing [
+        if missing\start < issue\start [return false]
+    ]
+    if not? in? "import" (take source issue\start) [return true]
+    path: localFilePath uri
+    if not? and? string? path [inWorkspace? workspace\roots path] [return false]
+    lookup: visibleImportedSymbols source uri issue\start #[prefix: issue\name exact: true] workspace packageRoot
+    and? lookup\complete not? key? lookup\symbols issue\name
+]
+
 diagnosticIssues: function [uri source][
-    issues: sourceDiagnostics source catalog
-    append issues (missingPackageIssues source uri workspace\roots workspace\documents packageRoot)
+    entry: indexedSource workspace\index uri source
+    issues: sourceDiagnostics source catalog entry\model
+    packageIssues: missingPackageIssues source uri workspace\roots workspace\documents packageRoot
+    append (select issues 'issue [
+        switch issue\code = "unresolved-call" [reportUnresolvedCall? uri source issue packageIssues][true]
+    ]) packageIssues
 ]
 
 publishDiagnostics: function [uri version source][

@@ -418,7 +418,9 @@ def main():
         assert [item["code"] for item in event["diagnostics"]] == ["possible-typo"], event
         assert "Did you mean price?" in event["diagnostics"][0]["message"]
     unknown_call = next(event for event in published if event["uri"] == "untitled:unknown-call")
-    assert unknown_call["diagnostics"] == []
+    issue, = unknown_call["diagnostics"]
+    assert issue["code"] == "unresolved-call"
+    assert issue["message"] == "Unresolved call: prcie"
     assert replies[1]["capabilities"]["codeActionProvider"]["codeActionKinds"] == ["quickfix"]
     for request, version in [(34, 1), (37, 2)]:
         action, = replies[request]
