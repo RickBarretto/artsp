@@ -56,6 +56,19 @@ hoverCode: function [source][
     join @[fence "arturo\n" source "\n" fence]
 ]
 
+builtinSourceUrl: function [metadata][
+    if not? key? metadata "source" [return null]
+    if not? prefix? metadata\source "https://" [return null]
+    url: first split.by: "#" metadata\source
+    if not? prefix? url "https://github.com/arturo-lang/arturo/blob/" [return url]
+    if not? suffix? url ".nim" [return url]
+    keyword: switch metadata\type = :function ["builtin"]["constant"]
+    quoted: join @[{"} metadata\name {",}]
+    declaration: join @[keyword " " quoted]
+    encoded: replace (encode.url.spaces declaration) "-" "%2D"
+    join @[url "#:~:text=" encoded]
+]
+
 builtinHover: function [metadata][
     signature: new metadata\name
     indent: repeat " " (1 + size signature)
@@ -109,11 +122,10 @@ builtinHover: function [metadata][
             append 'sections join.with: "\n\n---\n\n" blocks
         ]
     ]
-    if key? metadata "source" [
-        if prefix? metadata\source "https://" [
-            if (last sections) <> "---" [append 'sections "---"]
-            append 'sections join @["[View source](<" metadata\source ">)"]
-        ]
+    url: builtinSourceUrl metadata
+    if string? url [
+        if (last sections) <> "---" [append 'sections "---"]
+        append 'sections join @["[View source](<" url ">)"]
     ]
     #[contents: #[kind: "markdown" value: join.with: "\n\n" sections]]
 ]
