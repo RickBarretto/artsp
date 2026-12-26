@@ -61,7 +61,7 @@ callTokens: function [source aliases][
     tokens
 ]
 
-scanSourceCalls: function [before catalog model][
+scanSourceCalls: function [before catalog model importedCalls][
     issues: []
     references: #[]
     loop model\occurrences 'entry [
@@ -152,6 +152,7 @@ scanSourceCalls: function [before catalog model][
         ]
         parameters: []
         name: token
+        signatureLabel: null
         supplied: 0
         offset: to :string first span
         switch dictionary? entry\infix [
@@ -166,16 +167,23 @@ scanSourceCalls: function [before catalog model][
                     parameters: metadata\parameters
                 ]
             ][
-                if key? catalog token [
-                    metadata: get catalog token
-                    if key? metadata "args" [parameters: keys metadata\args]
+                switch key? importedCalls offset [
+                    metadata: get importedCalls offset
+                    parameters: metadata\parameters
+                    signatureLabel: metadata\label
+                ][
+                    if key? catalog token [
+                        metadata: get catalog token
+                        if key? metadata "args" [parameters: keys metadata\args]
+                    ]
                 ]
             ]
         ]
         if piped [supplied: 1]
         afterValue: false
         if supplied < size parameters [
-            append 'calls #[name: name parameters: parameters next: supplied start: first span end: (1 + last span)]
+            append 'calls #[name: name label: signatureLabel parameters: parameters next: supplied
+                            start: first span end: (1 + last span)]
             recent: null
             continue
         ]
@@ -199,7 +207,7 @@ scanSourceCalls: function [before catalog model][
         ]
         recent: switch empty? calls [null][
             active: last calls
-            #[name: active\name parameters: active\parameters next: active\next]
+            #[name: active\name label: active\label parameters: active\parameters next: active\next]
         ]
         while [not? empty? calls][
             frame: last calls
@@ -224,12 +232,34 @@ scanSourceCalls: function [before catalog model][
     #[active: active issues: issues]
 ]
 
-sourceSignature: function [source cursor catalog][
+sourceSignature: function [source uri cursor catalog workspace packageRoot][
     if cursor > 65536 [return null]
-    scan: scanSourceCalls (take source cursor) catalog (sourceIndex source)
+    before: take source cursor
+    entry: indexedSource workspace\index uri source
+    model: entry\model
+    importedCalls: #[]
+    if and? not? empty? workspace\roots in? "import" before [
+        loop model\unresolved 'call [
+            if call\start >= cursor [break]
+            if key? catalog call\name [continue]
+            lookup: visibleImportedSymbols source uri call\start
+                #[prefix: call\name exact: true] workspace packageRoot
+            if not? and? lookup\complete key? lookup\symbols call\name [continue]
+            imported: get lookup\symbols call\name
+            if dictionary? imported [
+                if in? imported\declaration\kind [6 12] [
+                    details: indexedImportedDetails workspace\index imported
+                    set importedCalls (to :string call\start) details
+                ]
+            ]
+        ]
+    ]
+    scan: scanSourceCalls before catalog model importedCalls
     active: scan\active
     if null? active [return null]
-    label: join.with: " " append @[active\name] active\parameters
+    label: switch string? active\label [active\label][
+        join.with: " " append @[active\name] active\parameters
+    ]
     parameters: []
     loop active\parameters 'name [append 'parameters #[label: name]]
     signature: #[label: label parameters: parameters]

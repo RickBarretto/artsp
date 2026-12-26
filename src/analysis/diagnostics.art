@@ -179,6 +179,6 @@ sourceDiagnostics: function [source catalog model][
         append 'issues #[start: opener\start end: opener\end severity: 1 code: "unclosed-delimiter"
                          message: append "Unclosed delimiter. Expected " opener\closer]
     ]
-    scan: scanSourceCalls source catalog model
+    scan: scanSourceCalls source catalog model #[]
     append issues scan\issues
 ]

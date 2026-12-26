@@ -7,7 +7,7 @@ attributeOwner: function [tokens][
         dec 'ownerIndex
         owner: first get tokens ownerIndex
     ]
-    if owner <> "]" [return owner]
+    if owner <> "]" [return get tokens ownerIndex]
 
     ends: blockEnds tokens
     loop keys ends 'key [
@@ -17,7 +17,7 @@ attributeOwner: function [tokens][
                 index: opening - 1
                 while [index >= 0][
                     candidate: first get tokens index
-                    if in? candidate ["function" "method" "$"] [return candidate]
+                    if in? candidate ["function" "method" "$"] [return get tokens index]
                     if not? prefix? candidate "." [break]
                     dec 'index
                 ]
@@ -129,13 +129,31 @@ sourceCompletion: function [source uri cursor catalog workspace packageRoot][
         if cursor = (1 + last last tail) [
             if or? token = "." not? empty? match token {/^\.[A-Za-z_][A-Za-z0-9_?!-]*$/} [
                 items: []
-                owner: attributeOwner tokens
+                ownerToken: attributeOwner tokens
+                if null? ownerToken [return items]
+                owner: first ownerToken
                 if owner = "$" [owner: "function"]
-                if not? string? owner [return items]
-                if not? key? catalog owner [return items]
+                prefix: last split.by: "." token
+                if not? key? catalog owner [
+                    offset: first last ownerToken
+                    entry: indexedSource workspace\index uri source
+                    if null? occurrenceAt entry\model\unresolved offset [return items]
+                    lookup: visibleImportedSymbols source uri offset #[prefix: owner exact: true] workspace packageRoot
+                    if not? key? lookup\symbols owner [return items]
+                    imported: get lookup\symbols owner
+                    if not? dictionary? imported [return items]
+                    details: indexedImportedDetails workspace\index imported
+                    loop details\options 'option [
+                        if prefix? option\name prefix [
+                            item: #[label: option\name kind: 10 detail: join.with: " | " option\types]
+                            if string? option\description [set item "documentation" option\description]
+                            append 'items item
+                        ]
+                    ]
+                    return items
+                ]
                 metadata: get catalog owner
                 if not? key? metadata "attrs" [return items]
-                prefix: last split.by: "." token
                 loop keys metadata\attrs 'name [
                     if prefix? name prefix [
                         attribute: get metadata\attrs name
