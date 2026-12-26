@@ -158,3 +158,39 @@ localImportedDeclarations: function [source sourceUri cursor query workspace][
     ]
     result
 ]
+
+importsChanged?: function [source uri changedPaths workspace cachedTargets][
+    sourcePath: localFilePath uri
+    if null? sourcePath [return false]
+    roots: select workspace\roots 'root [containsPath root sourcePath]
+    if empty? roots [return false]
+    if key? changedPaths sourcePath [return false]
+
+    pending: localImportTargets source sourcePath (size source) roots
+    seen: #[]
+    set seen sourcePath true
+    cursor: 0
+    while [cursor < size pending][
+        path: get pending cursor
+        inc 'cursor
+        if key? seen path [continue]
+        if key? changedPaths path [return true]
+        if (size seen) > 128 [return false]
+        set seen path true
+
+        ; Cache only for this refresh. A later edit can change any import edge.
+        key: join.with: "\n" append @[path] roots
+        if not? key? cachedTargets key [
+            targets: []
+            file: readLocalImport path workspace\documents
+            if dictionary? file [
+                targets: localImportTargets file\source path (size file\source) roots
+            ]
+            set cachedTargets key targets
+        ]
+        loop (get cachedTargets key) 'target [
+            if not? key? seen target [append 'pending target]
+        ]
+    ]
+    false
+]

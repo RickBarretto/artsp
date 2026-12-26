@@ -29,7 +29,7 @@ import ./{providers/completion.art}!
 catalog: buildBuiltinIndex builtinNames
 infixAliases: buildInfixAliases catalog
 hoverAliases: buildHoverAliases catalog
-workspace: #[roots: [] documents: #[] versions: #[] index: #[entries: #[]] packageInstallQuickFix: false completionLabelDetails: false versionedEdits: false]
+workspace: #[roots: [] documents: #[] versions: #[] diagnostics: #[] watchLocalFiles: false index: #[entries: #[]] packageInstallQuickFix: false completionLabelDetails: false versionedEdits: false]
 packageRoot: null
 environment: env
 if key? environment "HOME" [
@@ -78,7 +78,7 @@ diagnosticIssues: function [uri source][
     ]) packageIssues
 ]
 
-publishDiagnostics: function [uri version source][
+publishDiagnostics: function [uri version source onlyChanged][
     diagnostics: []
     loop (diagnosticIssues uri source) 'issue [
         range: #[start: documentPosition source issue\start end: documentPosition source issue\end]
@@ -87,8 +87,35 @@ publishDiagnostics: function [uri version source][
         if in? issue\code ["possible-typo" "missing-package" "unresolved-call"] [set diagnostic "data" #[version: version]]
         append 'diagnostics diagnostic
     ]
+    if and? onlyChanged key? workspace\diagnostics uri [
+        if diagnostics = get workspace\diagnostics uri [return null]
+    ]
+    set workspace\diagnostics uri diagnostics
     sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"
                   params: #[uri: uri version: version diagnostics: diagnostics]]
+]
+
+refreshImportDiagnostics: function [uris diskChange][
+    changedPaths: #[]
+    loop uris 'uri [
+        path: localFilePath uri
+        if null? path [continue]
+        if not? and? suffix? path ".art" inWorkspace? workspace\roots path [continue]
+        if diskChange [
+            if or? key? workspace\documents uri key? workspace\documents (localFileUri path) [continue]
+        ]
+        set changedPaths path true
+    ]
+    if empty? changedPaths [return null]
+
+    cachedTargets: #[]
+    loop keys workspace\documents 'uri [
+        source: get workspace\documents uri
+        if not? in? "import" source [continue]
+        if importsChanged? source uri changedPaths workspace cachedTargets [
+            publishDiagnostics uri (get workspace\versions uri) source true
+        ]
+    ]
 ]
 
 resolveImportOperand: function [source uri cursor][
@@ -133,6 +160,8 @@ dispatch: function [message][
     case method [
         "initialize" -> do [
             set workspace "roots" workspaceRoots params
+            set workspace "watchLocalFiles" clientCapability? params
+                ["capabilities" "workspace" "didChangeWatchedFiles" "dynamicRegistration"]
             set workspace "completionLabelDetails" clientCapability? params ["capabilities" "textDocument" "completion" "completionItem" "labelDetailsSupport"]
             set workspace "versionedEdits" clientCapability? params ["capabilities" "workspace" "workspaceEdit" "documentChanges"]
             if key? params "initializationOptions" [
@@ -142,6 +171,18 @@ dispatch: function [message][
                 ]
             ]
             result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true inlayHintProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true callHierarchyProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" " ":"] retriggerCharacters: [" " ":"]]]]
+        ]
+        "initialized" -> do [
+            if workspace\watchLocalFiles [
+                sendMessage #[jsonrpc: "2.0" id: "artsp/watchLocalFiles" method: "client/registerCapability"
+                    params: #[registrations: @[
+                        #[id: "artsp/localFiles" method: "workspace/didChangeWatchedFiles"
+                          registerOptions: #[watchers: @[#[globPattern: "**/*.art"]]]]
+                    ]]]
+            ]
+        ]
+        "workspace/didChangeWatchedFiles" -> do [
+            refreshImportDiagnostics (map params\changes 'event [event\uri]) true
         ]
         "workspace/didChangeWorkspaceFolders" -> do [
             removed: workspaceRoots #[workspaceFolders: params\event\removed]
@@ -166,7 +207,8 @@ dispatch: function [message][
             doc: params\textDocument
             set documents doc\uri doc\text
             set versions doc\uri doc\version
-            publishDiagnostics doc\uri doc\version doc\text
+            publishDiagnostics doc\uri doc\version doc\text false
+            refreshImportDiagnostics @[doc\uri] false
         ]
         "textDocument/didChange" -> do [
             doc: params\textDocument
@@ -177,21 +219,24 @@ dispatch: function [message][
                     if string? updated [
                         set documents doc\uri updated
                         set versions doc\uri doc\version
-                        publishDiagnostics doc\uri doc\version updated
+                        publishDiagnostics doc\uri doc\version updated false
+                        refreshImportDiagnostics @[doc\uri] false
                     ]
                 ]
             ]
         ]
         "artsp/packagesChanged" -> do [
             loop keys documents 'uri [
-                publishDiagnostics uri (get versions uri) (get documents uri)
+                publishDiagnostics uri (get versions uri) (get documents uri) false
             ]
         ]
         "textDocument/didClose" -> do [
             remove.key 'workspace\documents params\textDocument\uri
             remove.key 'workspace\versions params\textDocument\uri
+            remove.key 'workspace\diagnostics params\textDocument\uri
             sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"
                           params: #[uri: params\textDocument\uri diagnostics: []]]
+            refreshImportDiagnostics @[params\textDocument\uri] false
         ]
         "textDocument/completion" -> do [
             uri: params\textDocument\uri
