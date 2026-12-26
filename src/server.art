@@ -3,6 +3,7 @@ import ./{analysis/source.art}!
 import ./{analysis/expressions.art}!
 import ./{analysis/definitions.art}!
 import ./{analysis/return-types.art}!
+import ./{analysis/value-types.art}!
 import ./{analysis/signatures.art}!
 import ./{analysis/diagnostics.art}!
 import ./{protocol/transport.art}!
@@ -19,6 +20,7 @@ import ./{providers/references.art}!
 import ./{providers/call-hierarchy.art}!
 import ./{providers/workspace-rename.art}!
 import ./{providers/hover.art}!
+import ./{providers/value-hints.art}!
 import ./{providers/documentation-links.art}!
 import ./{providers/package-hover.art}!
 import ./{providers/imported-hover.art}!
@@ -139,7 +141,7 @@ dispatch: function [message][
                     set workspace "packageInstallQuickFix" true = get options "packageInstallQuickFix"
                 ]
             ]
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true callHierarchyProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" " ":"] retriggerCharacters: [" " ":"]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true inlayHintProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true callHierarchyProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" " ":"] retriggerCharacters: [" " ":"]]]]
         ]
         "workspace/didChangeWorkspaceFolders" -> do [
             removed: workspaceRoots #[workspaceFolders: params\event\removed]
@@ -348,6 +350,14 @@ dispatch: function [message][
                 result: append result aliases
             ]
         ]
+        "textDocument/inlayHint" -> do [
+            result: []
+            uri: params\textDocument\uri
+            if key? documents uri [
+                entry: indexedSource workspace\index uri (get documents uri)
+                result: valueInlayHints entry params\range catalog
+            ]
+        ]
         "textDocument/hover" -> do [
             uri: params\textDocument\uri
             if in? uri keys documents [
@@ -378,6 +388,7 @@ dispatch: function [message][
                                     metadata: get model\functions binding
                                     result: #[contents: #[kind: "plaintext" value: metadata\label]]
                                 ]
+                                if null? result [result: valueHover entry target catalog]
                             ][
                                 target: occurrenceAt model\unresolved cursor
                                 imported: resolveImportedSymbol source uri cursor target
