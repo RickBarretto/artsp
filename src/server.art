@@ -96,7 +96,7 @@ explainUnresolvedCall: function [uri source issue packageIssues][
     if issue\code = "import-candidate" [return null]
     ; An unavailable package can provide the name once it is installed.
     loop packageIssues 'missing [
-        if missing\start < issue\start [return null]
+        if and? missing\code = "missing-package" missing\start < issue\start [return null]
     ]
     set issue "message" append issue\message ". No declaration is visible from this file or its imports."
     issue
@@ -106,7 +106,7 @@ diagnosticIssues: function [uri source][
     entry: indexedSource workspace\index uri source
     importedCalls: importedSignatureCalls source uri (size source) catalog entry\model workspace packageRoot true
     issues: sourceDiagnostics source catalog entry\model importedCalls
-    packageIssues: missingPackageIssues source uri workspace\roots workspace\documents packageRoot
+    packageIssues: packageImportIssues source uri workspace\roots workspace\documents packageRoot
     result: []
     loop issues 'issue [
         if in? issue\code ["unresolved-call" "import-candidate"] [
@@ -183,6 +183,31 @@ resolveImportedSymbol: function [source uri cursor target][
     lookup: visibleImportedSymbols source uri cursor #[prefix: target\name exact: true] workspace packageRoot
     if key? lookup\symbols target\name [return get lookup\symbols target\name]
     null
+]
+
+pinInstalledPackage: function [params][
+    if not? and? dictionary? params [
+        every? ["uri" "version" "position" "name" "packageVersion"] 'key [key? params key]
+    ] [return null]
+    uri: params\uri
+    if not? and? string? uri key? workspace\documents uri [return null]
+    if params\version <> get workspace\versions uri [return null]
+    version: params\packageVersion
+    if not? and? string? version [packageVersionText? version] [return null]
+    position: params\position
+    if not? and? dictionary? position [and? key? position "line" key? position "character"] [return null]
+    if not? and? integer? position\line integer? position\character [return null]
+    source: get workspace\documents uri
+    cursor: positionIndex source position
+    if null? cursor [return null]
+    spec: packageImportAt source uri cursor workspace\roots workspace\documents
+    if not? and? dictionary? spec [spec\name = params\name] [return null]
+    set spec "version" version
+    set spec "minimum" false
+    if null? resolvePackageImport packageRoot spec workspace\documents [return null]
+    range: #[start: documentPosition source spec\modifierStart
+             end: documentPosition source spec\modifierEnd]
+    #[range: range newText: append ".version:" version]
 ]
 
 clientCapability?: function [params keys][
@@ -275,6 +300,7 @@ dispatch: function [message][
                 ]
             ]
         ]
+        "artsp/pinInstalledPackage" -> do [result: pinInstalledPackage params]
         "artsp/packagesChanged" -> do [
             loop keys documents 'uri [
                 publishDiagnostics uri (get versions uri) (get documents uri) false

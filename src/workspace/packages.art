@@ -224,13 +224,21 @@ packageImportAt: function [source uri cursor roots documents][
     null
 ]
 
-missingPackageIssues: function [source uri roots documents packageRoot][
+packageImportIssues: function [source uri roots documents packageRoot][
     issues: []
     if null? packageRoot [return issues]
     loop (workspacePackageImports source uri (size source) roots documents) 'spec [
         directory: packageCacheDirectory packageRoot spec\name
         installed: installedPackageVersion directory spec
-        if not? null? installed [continue]
+        if not? null? installed [
+            if null? spec\version [
+                append 'issues #[code: "unpinned-package" severity: 2
+                                 message: append "Arturo package version is not pinned: " spec\name
+                                 start: spec\start end: spec\end name: spec\name
+                                 latestInstalled: installed modifierStart: spec\modifierStart]
+            ]
+            continue
+        ]
         packageLabel: spec\name
         install: @["--package" "install" spec\name]
         if string? spec\version [

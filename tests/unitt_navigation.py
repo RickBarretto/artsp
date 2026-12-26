@@ -152,9 +152,9 @@ def main():
         unitt_diagnostics = []
         exchange(workspace, [
             opened(incomplete_uri, incomplete),
-            change(incomplete_uri, 2, {"text": 'import {unitt}!\ndescribe "Arturo" [\n    it.async '}),
+            change(incomplete_uri, 2, {"text": 'import.version:4.0.1 {unitt}!\ndescribe "Arturo" [\n    it.async '}),
             change(incomplete_uri, 3, {"text":
-                   'import {unitt}!\ndescribe "Arturo" [\n    it "typing" [\n        expects '}),
+                   'import.version:4.0.1 {unitt}!\ndescribe "Arturo" [\n    it "typing" [\n        expects '}),
         ], rootUri=workspace.as_uri(), env={**os.environ, "HOME": str(home)},
            notifications=unitt_diagnostics)
         closed, typing_case, typing_assertion = [

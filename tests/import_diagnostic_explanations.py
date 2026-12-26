@@ -43,7 +43,9 @@ def main():
                  env={**os.environ, "HOME": str(home)}, rootUri=workspace.as_uri(),
                  notifications=notifications)
         diagnostics = {
-            Path(event["params"]["uri"]).stem: event["params"]["diagnostics"]
+            Path(event["params"]["uri"]).stem: [
+                issue for issue in event["params"]["diagnostics"] if issue["code"] != "unpinned-package"
+            ]
             for event in notifications
         }
 
