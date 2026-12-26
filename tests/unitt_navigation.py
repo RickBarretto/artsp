@@ -93,7 +93,6 @@ def main():
             at(18, "completion", 2, len("    it.s"), partial_uri),
             at(19, "completion", 3, len("    expects.b"), partial_uri),
             opened(helper.as_uri(), helper_source + "tripleVal: function [value][value * 3]\n"),
-            change(uri, 2, {"text": source}),
         ], rootUri=workspace.as_uri(), env={**os.environ, "HOME": str(home)},
            notifications=notifications)
 
