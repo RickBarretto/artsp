@@ -151,9 +151,12 @@ def package_import_navigation():
         assert readme_hover.endswith(
             f"\n\n---\n\n[Changelog](<{changelog.as_uri()}>) · [License](<{license_file.as_uri()}>) · "
             f"[Repository](<https://github.com/example/fixture>) · [README](<{readme.as_uri()}>)"
+            " · [View on pkgr.art](<https://fixture.pkgr.art/>)"
         ), readme_hover
         assert results[12]["contents"]["value"].startswith("`fixture` · `1.0.0`")
-        assert results[13]["contents"]["value"].startswith("`fixture/reporter` · `2.0.0`")
+        module_hover = results[13]["contents"]["value"]
+        assert module_hover.startswith("`fixture/reporter` · `2.0.0`")
+        assert module_hover.endswith("[View on pkgr.art](<https://fixture.pkgr.art/>)")
 
 
 def main():

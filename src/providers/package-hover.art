@@ -56,6 +56,12 @@ packageRepository: function [imported][
     append "https://github.com/" first first first matchResult\captures
 ]
 
+packageRegistryLink: function [module][
+    name: lower first split.by: "/" module
+    if empty? match name {/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/} [return null]
+    join @["[View on pkgr.art](<https://" name ".pkgr.art/>)"]
+]
+
 packageDocumentationFooter: function [imported readmePath][
     links: []
     changelog: documentationFile imported\folder "changelog"
@@ -66,6 +72,8 @@ packageDocumentationFooter: function [imported readmePath][
     repository: packageRepository imported
     if string? repository [append 'links join @["[Repository](<" repository ">)"]]
     if string? readmePath [append 'links join @["[README](<" localFileUri readmePath ">)"]]
+    registry: packageRegistryLink imported\module
+    if string? registry [append 'links registry]
     join.with: " · " links
 ]
 

@@ -195,7 +195,12 @@ importedSymbolHover: function [source target imported index][
     ]
     position: documentPosition imported\source declaration\start
     append 'sections "---"
-    append 'sections join @["[View source](<" imported\uri "#L" to :string (1 + position\line) ">)"]
+    sourceLink: join @["[View source](<" imported\uri "#L" to :string (1 + position\line) ">)"]
+    if key? imported "module" [
+        registry: packageRegistryLink imported\module
+        if string? registry [sourceLink: join @[sourceLink " · " registry]]
+    ]
+    append 'sections sourceLink
     #[contents: #[kind: "markdown" value: join.with: "\n\n" sections]
       range: occurrenceRange source target]
 ]

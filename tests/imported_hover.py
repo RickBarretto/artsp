@@ -141,7 +141,9 @@ def main():
         assert "fromPackage amount :integer" in pinned
         assert "Selected from the pinned release." in pinned
         assert output[5] == location(older.as_uri(), 1, 4, 11)
-        assert pinned.endswith(f"[View source](<{older.as_uri()}#L2>)")
+        assert pinned.endswith(
+            f"[View source](<{older.as_uri()}#L2>) · [View on pkgr.art](<https://fixture.pkgr.art/>)"
+        )
 
         unsaved = output[6]["contents"]["value"]
         assert "double value :floating" in unsaved
