@@ -38,7 +38,11 @@ packageImports: function [source cursor][
             if text <> ".version:" [continue]
         ]
         versionText: null
+        modifierStart: keyword + size "import"
+        modifierEnd: modifierStart
         if text = ".version:" [
+            modifierIndex: switch minimum [argument - 1][argument]
+            modifierStart: first last get tokens modifierIndex
             inc 'argument
             if argument >= count [continue]
             start: first last get tokens argument
@@ -46,6 +50,7 @@ packageImports: function [source cursor][
             versionText: first match raw {/^[^\s,]+/}
             if not? packageVersionText? versionText [continue]
             finish: start + size versionText
+            modifierEnd: finish
             while [argument < count][
                 if (first last get tokens argument) >= finish [break]
                 inc 'argument
@@ -63,7 +68,8 @@ packageImports: function [source cursor][
         finish: 1 + last last token
         if and? prefix? (first token) "'" suffix? (first token) "!" [dec 'finish]
         append 'imports #[keyword: keyword name: name part: part version: versionText minimum: minimum
-                          start: first last token end: finish]
+                          start: first last token end: finish
+                          modifierStart: modifierStart modifierEnd: modifierEnd]
         if (size imports) >= 32 [break]
     ]
     imports

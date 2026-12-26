@@ -109,11 +109,15 @@ removeImportAction: function [uri version source issue diagnostic][
     diagnosticEdit uri version source diagnostic "Remove import" line\start finish ""
 ]
 
-installPackageAction: function [issue diagnostic packageVersion latest][
+installPackageAction: function [issue diagnostic packageVersion pinTarget][
     label: switch string? packageVersion [join @[issue\name " " packageVersion]][issue\name]
-    title: switch latest [append "Install latest Arturo package " label][append "Install Arturo package " label]
+    title: switch dictionary? pinTarget [
+        join @["Install latest Arturo package and pin " label]
+    ][append "Install Arturo package " label]
     arguments: @[issue\name packageVersion]
-    if latest [append 'arguments true]
+    if dictionary? pinTarget [
+        arguments: append arguments @[true pinTarget]
+    ]
     command: #[title: title command: "arturo.package.installFromArtSP" arguments: arguments]
     #[title: title kind: "quickfix" diagnostics: @[diagnostic] command: command]
 ]
@@ -147,10 +151,16 @@ diagnosticActions: function [uri version source params issues packageInstallQuic
                 append 'actions action
             ]
             if and? issue\code = "missing-package" packageInstallQuickFix [
-                append 'actions installPackageAction issue diagnostic issue\version false
-                if and? packageLatestQuickFix string? issue\version [
-                    append 'actions installPackageAction issue diagnostic null true
-                ]
+                append 'actions installPackageAction issue diagnostic issue\version null
+            ]
+            if issue\code = "unpinned-package" [
+                title: append "Pin latest installed version " issue\latestInstalled
+                append 'actions diagnosticEdit uri version source diagnostic title
+                    issue\modifierStart issue\modifierStart (append ".version:" issue\latestInstalled)
+            ]
+            if and? packageLatestQuickFix in? issue\code ["missing-package" "unpinned-package"] [
+                pinTarget: #[uri: uri version: version position: diagnostic\range\start]
+                append 'actions installPackageAction issue diagnostic null pinTarget
             ]
             if in? issue\code ["missing-package" "missing-local-import"] [
                 removal: removeImportAction uri version source issue diagnostic

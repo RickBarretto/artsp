@@ -287,7 +287,9 @@ def main():
             "command": {"title": title, "command": "arturo.package.installFromArtSP",
                         "arguments": ["fixture", "4.0.0-local.2+custom"]},
         }, response
-        assert latest["command"]["arguments"] == ["fixture", None, True], latest
+        assert latest["command"]["arguments"] == [
+            "fixture", None, True, {"uri": uri, "version": 1, "position": span["start"]},
+        ], latest
         assert remove["title"] == "Remove import" and ignore["title"] == "Add ignore comment"
         assert response[2] == []
         assert all(issue in message["params"]["diagnostics"] for message in notifications[:2])
