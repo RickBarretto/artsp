@@ -20,14 +20,14 @@ def main():
             cache, "unitt", "4.0.1",
             "export module [\n"
             "    describe: method.public [description actions][null]\n"
-            "    it: method.public [description :string action :block][\n"
+            "    it: method.public [description :string _action :block][\n"
             "        ;; description: « Run one test case.\n"
             "        ;; options: [\n"
             "        ;;     skip: :logical « Skip the case.\n"
             "        ;; ]\n"
             "        null\n"
             "    ]\n"
-            "    expects: method.public [expression :block][\n"
+            "    expects: method.public [_expression :block][\n"
             "        ;; description: « Record an assertion.\n"
             "        ;; options: [\n"
             "        ;;     be: :literal « Choose the predicate.\n"
@@ -95,8 +95,8 @@ def main():
         assert replies[4] == location(uri, 2, 0, 6), replies[4]
         assert replies[5] == location(helper.as_uri(), 0, 0, 9), replies[5]
         for hover, signature, summary in [
-            (6, "it description :string action :block", "Run one test case."),
-            (7, "expects expression :block", "Record an assertion."),
+            (6, "it description :string _action :block", "Run one test case."),
+            (7, "expects _expression :block", "Record an assertion."),
         ]:
             markdown = replies[hover]["contents"]["value"]
             assert signature in markdown and summary in markdown, markdown
@@ -110,6 +110,8 @@ def main():
             signature, = response["signatures"]
             assert signature["label"].split()[0] == name, signature
             assert signature["parameters"][index]["label"] == parameter, signature
+            assert parameter in signature["label"].split(), signature
+            assert "_" + parameter not in signature["label"].split(), signature
         assert [item["label"] for item in replies[14]] == ["skip"]
         assert [item["label"] for item in replies[15]] == ["be"]
         before, after = [event["params"]["diagnostics"] for event in notifications
