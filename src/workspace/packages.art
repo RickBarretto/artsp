@@ -252,7 +252,7 @@ missingPackageIssues: function [source uri roots documents packageRoot][
         append 'message join @[" Run `arturo " join.with: " " install "` to install it."]
         severity: switch string? spec\version [1][4]
         append 'issues #[code: "missing-package" severity: severity message: message
-                          start: spec\start end: spec\end name: spec\name version: spec\version]
+                          start: spec\start end: spec\end keyword: spec\keyword name: spec\name version: spec\version]
     ]
     issues
 ]

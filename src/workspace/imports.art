@@ -88,6 +88,23 @@ localImportAt: function [source uri cursor roots][
     null
 ]
 
+missingLocalImportIssues: function [source uri workspace][
+    issues: []
+    path: localFilePath uri
+    if null? path [return issues]
+    roots: select workspace\roots 'root [containsPath root path]
+    if or? empty? roots not? in? "import" source [return issues]
+    loop (literalLocalImports source (size source)) 'spec [
+        target: localImportPath path spec\path roots
+        if null? readLocalImport target workspace\documents [
+            append 'issues #[code: "missing-local-import" severity: 1
+                             start: spec\start end: spec\end keyword: spec\keyword
+                             message: append "Cannot resolve local import: " spec\path]
+        ]
+    ]
+    issues
+]
+
 readLocalImport: function [path documents][
     if null? path [return null]
     uri: localFileUri path

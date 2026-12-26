@@ -29,7 +29,7 @@ import ./{providers/completion.art}!
 catalog: buildBuiltinIndex builtinNames
 infixAliases: buildInfixAliases catalog
 hoverAliases: buildHoverAliases catalog
-workspace: #[roots: [] documents: #[] versions: #[] diagnostics: #[] watchLocalFiles: false index: #[entries: #[]] packageInstallQuickFix: false completionLabelDetails: false versionedEdits: false]
+workspace: #[roots: [] documents: #[] versions: #[] diagnostics: #[] watchLocalFiles: false index: #[entries: #[]] packageInstallQuickFix: false packageLatestQuickFix: false completionLabelDetails: false versionedEdits: false]
 packageRoot: null
 environment: env
 if key? environment "HOME" [
@@ -114,7 +114,14 @@ diagnosticIssues: function [uri source][
         ]
         if dictionary? issue [append 'result issue]
     ]
-    append result packageIssues
+    result: append (append result packageIssues) (missingLocalImportIssues source uri workspace)
+    suppressions: diagnosticSuppressions source
+    if empty? suppressions [return result]
+    select result 'issue [
+        not? some? suppressions 'line [
+            and? issue\start >= line\start and? issue\start < line\end in? issue\code line\codes
+        ]
+    ]
 ]
 
 publishDiagnostics: function [uri version source onlyChanged][
@@ -123,7 +130,7 @@ publishDiagnostics: function [uri version source onlyChanged][
         range: #[start: documentPosition source issue\start end: documentPosition source issue\end]
         diagnostic: #[range: range severity: issue\severity code: issue\code
                       source: "ArtSP" message: issue\message]
-        if in? issue\code ["possible-typo" "missing-package" "unresolved-call"] [set diagnostic "data" #[version: version]]
+        set diagnostic "data" #[version: version]
         if key? issue "relatedInformation" [set diagnostic "relatedInformation" issue\relatedInformation]
         append 'diagnostics diagnostic
     ]
@@ -208,6 +215,9 @@ dispatch: function [message][
                 options: get params "initializationOptions"
                 if and? dictionary? options [key? options "packageInstallQuickFix"] [
                     set workspace "packageInstallQuickFix" true = get options "packageInstallQuickFix"
+                ]
+                if and? dictionary? options [key? options "packageLatestQuickFix"] [
+                    set workspace "packageLatestQuickFix" true = get options "packageLatestQuickFix"
                 ]
             ]
             result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true inlayHintProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true callHierarchyProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" " ":"] retriggerCharacters: [" " ":"]]]]
@@ -429,7 +439,7 @@ dispatch: function [message][
             if key? documents uri [
                 source: get documents uri
                 result: diagnosticActions uri (get versions uri) source params
-                          (diagnosticIssues uri source) workspace\packageInstallQuickFix
+                          (diagnosticIssues uri source) workspace\packageInstallQuickFix workspace\packageLatestQuickFix
                 entry: indexedSource workspace\index uri source
                 aliases: aliasActions uri (get versions uri) source params entry\model catalog hoverAliases
                 result: append result aliases

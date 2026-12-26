@@ -278,21 +278,24 @@ def main():
             [opened(uri, missing), action, {"method": "artsp/packagesChanged"}, change(uri, 2, {"text": normal}),
              {**action, "id": 2}],
             env=environment, notifications=notifications, rootUri=workspace.as_uri(),
-            initializationOptions={"packageInstallQuickFix": True},
+            initializationOptions={"packageInstallQuickFix": True, "packageLatestQuickFix": True},
         )
         title = "Install Arturo package fixture 4.0.0-local.2+custom"
-        assert response[1] == [{
+        exact, latest, remove, ignore = response[1]
+        assert exact == {
             "title": title, "kind": "quickfix", "diagnostics": [issue],
             "command": {"title": title, "command": "arturo.package.installFromArtSP",
                         "arguments": ["fixture", "4.0.0-local.2+custom"]},
-        }], response
+        }, response
+        assert latest["command"]["arguments"] == ["fixture", None, True], latest
+        assert remove["title"] == "Remove import" and ignore["title"] == "Add ignore comment"
         assert response[2] == []
         assert all(issue in message["params"]["diagnostics"] for message in notifications[:2])
         assert not any(item["code"] == "missing-package" for item in notifications[-1]["params"]["diagnostics"])
         standard_client = exchange(
             workspace, [opened(uri, missing), action], env=environment, rootUri=workspace.as_uri(),
         )
-        assert standard_client[1] == []
+        assert [fix["title"] for fix in standard_client[1]] == ["Remove import", "Add ignore comment"]
 
     package_import_navigation()
     print("ArtSP installed package navigation, documentation, and filesystem boundary tests passed")
