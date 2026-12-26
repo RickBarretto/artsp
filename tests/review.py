@@ -77,6 +77,21 @@ def main():
             "textDocument": {"uri": "untitled:object"}, "position": {"line": 1, "character": 7},
         }},
         *document_requests("textDocument/completion", "untitled:empty-completion", "", [(17, 0, 0)]),
+        *document_requests(
+            "textDocument/definition", "untitled:scope-recovery",
+            "count: 1\n"
+            "if true [\n"
+            "    loop 1..2 'item [\n"
+            "        show: function [count][\n"
+            "            print count\n"
+            "            print (\n"
+            "        ]\n"
+            "        print count\n"
+            "    ]\n"
+            "]\n"
+            "later: count",
+            [(18, 4, 19), (19, 7, 15), (20, 10, 8)],
+        ),
         {"id": 99, "method": "shutdown"},
         {"method": "exit"},
     ]
@@ -102,6 +117,9 @@ def main():
     for request, line, column in [(2, 0, 0), (3, 3, 4), (4, 1, 0), (6, 3, 3), (8, 1, 22), (15, 0, 26)]:
         assert replies[request] is not None, request
         assert replies[request]["range"]["start"] == {"line": line, "character": column}, (request, replies[request])
+    for request, expected in [(18, (3, 24)), (19, (0, 0)), (20, (0, 0))]:
+        line, column = expected
+        assert replies[request]["range"]["start"] == {"line": line, "character": column}, replies[request]
     edits = replies[5]["changes"]["untitled:loop"]
     assert [item["range"]["start"] for item in edits] == [
         {"line": 1, "character": 0}, {"line": 4, "character": 4},
