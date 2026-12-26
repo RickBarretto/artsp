@@ -261,8 +261,9 @@ def main():
         name_end = missing.rindex('"') + 1
         span = location(uri, 0, name_start, name_end - name_start)["range"]
         issue = {
-            "range": span, "source": "ArtSP", "severity": 4, "code": "missing-package",
+            "range": span, "source": "ArtSP", "severity": 1, "code": "missing-package",
             "message": "Arturo package fixture 4.0.0-local.2+custom is not installed. "
+                       "Installed versions: 1.10.0, 1.2.0, 2.0.0-rc.1, 3.0.0-custom.2+build-tag. "
                        "Run `arturo --package install fixture 4.0.0-local.2+custom` to install it.",
             "data": {"version": 1},
         }

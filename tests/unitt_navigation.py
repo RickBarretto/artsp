@@ -181,7 +181,9 @@ def main():
             location(uri, 11, 0, 9)["range"],
             location(uri, 13, 0, 9)["range"],
         ]
-        assert all(issue["message"] == "Unresolved call: tripleVal" for issue in calls)
+        assert all(issue["message"] ==
+                   "Unresolved call: tripleVal. No declaration is visible from this file or its imports."
+                   for issue in calls)
         assert all(issue["severity"] == 1 for issue in calls), calls
     print("ArtSP Unitt navigation and unresolved call tests passed")
 

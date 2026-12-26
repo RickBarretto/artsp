@@ -57,15 +57,49 @@ cursorColumn: function [line position][
     column
 ]
 
-reportUnresolvedCall?: function [uri source issue packageIssues][
-    loop packageIssues 'missing [
-        if missing\start < issue\start [return false]
+explainUnresolvedCall: function [uri source issue packageIssues][
+    if not? in? "import" (take source issue\start) [
+        return switch issue\code = "unresolved-call" [issue][null]
     ]
-    if not? in? "import" (take source issue\start) [return true]
     path: localFilePath uri
-    if not? and? string? path [inWorkspace? workspace\roots path] [return false]
-    lookup: visibleImportedSymbols source uri issue\start #[prefix: issue\name exact: true] workspace packageRoot
-    and? lookup\complete not? key? lookup\symbols issue\name
+    if not? and? string? path [inWorkspace? workspace\roots path] [return null]
+    query: #[prefix: issue\name exact: true locations: #[]]
+    lookup: visibleImportedSymbols source uri issue\start query workspace packageRoot
+    if not? lookup\complete [return null]
+    if key? lookup\symbols issue\name [
+        if (get lookup\symbols issue\name) <> false [return null]
+        names: []
+        related: []
+        loop (get query\locations issue\name) 'candidate [
+            name: candidate\uri
+            switch key? candidate "module" [
+                name: join @[candidate\module " " candidate\version]
+            ][
+                candidatePath: localFilePath candidate\uri
+                loop workspace\roots 'root [
+                    if containsPath root candidatePath [
+                        offset: switch root = "/" [1][1 + size root]
+                        name: slice candidatePath offset ((size candidatePath) - 1)
+                        break
+                    ]
+                ]
+            ]
+            if not? in? name names [append 'names name]
+            range: occurrenceRange candidate\source candidate\declaration
+            append 'related #[location: #[uri: candidate\uri range: range]
+                              message: append "Candidate declaration in " name]
+        ]
+        message: join @["Ambiguous call: " issue\name ". Matching imports: " join.with: ", " names "."]
+        return #[start: issue\start end: issue\end severity: issue\severity code: "ambiguous-call"
+                 message: message relatedInformation: related]
+    ]
+    if issue\code = "import-candidate" [return null]
+    ; An unavailable package can provide the name once it is installed.
+    loop packageIssues 'missing [
+        if missing\start < issue\start [return null]
+    ]
+    set issue "message" append issue\message ". No declaration is visible from this file or its imports."
+    issue
 ]
 
 diagnosticIssues: function [uri source][
@@ -73,9 +107,14 @@ diagnosticIssues: function [uri source][
     importedCalls: importedSignatureCalls source uri (size source) catalog entry\model workspace packageRoot true
     issues: sourceDiagnostics source catalog entry\model importedCalls
     packageIssues: missingPackageIssues source uri workspace\roots workspace\documents packageRoot
-    append (select issues 'issue [
-        switch issue\code = "unresolved-call" [reportUnresolvedCall? uri source issue packageIssues][true]
-    ]) packageIssues
+    result: []
+    loop issues 'issue [
+        if in? issue\code ["unresolved-call" "import-candidate"] [
+            issue: explainUnresolvedCall uri source issue packageIssues
+        ]
+        if dictionary? issue [append 'result issue]
+    ]
+    append result packageIssues
 ]
 
 publishDiagnostics: function [uri version source onlyChanged][
@@ -85,6 +124,7 @@ publishDiagnostics: function [uri version source onlyChanged][
         diagnostic: #[range: range severity: issue\severity code: issue\code
                       source: "ArtSP" message: issue\message]
         if in? issue\code ["possible-typo" "missing-package" "unresolved-call"] [set diagnostic "data" #[version: version]]
+        if key? issue "relatedInformation" [set diagnostic "relatedInformation" issue\relatedInformation]
         append 'diagnostics diagnostic
     ]
     if and? onlyChanged key? workspace\diagnostics uri [

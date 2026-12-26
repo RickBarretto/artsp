@@ -68,6 +68,7 @@ sourceDiagnostics: function [source catalog model importedCalls][
     tokens: definitionTokens source
     suppressions: unresolvedCallSuppressions source tokens
     suppressionIndex: 0
+    hasImports: in? "import" source
     bound: #[]
     loop model\occurrences 'entry [
         set bound (to :string entry\start) true
@@ -107,7 +108,8 @@ sourceDiagnostics: function [source catalog model importedCalls][
         ]
 
         if and? key? unresolved (to :string start) not? key? catalog token [
-            if and? not? key? declaredNames token callHeadWithArgument? source tokens index finish [
+            isCall: and? not? key? declaredNames token callHeadWithArgument? source tokens index finish
+            if or? isCall hasImports [
                 ignored: false
                 while [suppressionIndex < size suppressions][
                     suppression: get suppressions suppressionIndex
@@ -118,7 +120,8 @@ sourceDiagnostics: function [source catalog model importedCalls][
                     inc 'suppressionIndex
                 ]
                 if not? ignored [
-                    append 'issues #[start: start end: finish severity: 1 code: "unresolved-call"
+                    code: switch isCall ["unresolved-call"]["import-candidate"]
+                    append 'issues #[start: start end: finish severity: 1 code: code
                                      name: token message: append "Unresolved call: " token]
                 ]
             ]
