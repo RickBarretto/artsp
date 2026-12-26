@@ -3,15 +3,24 @@ valueInlayHints: function [entry requestedRange catalog][
     start: positionIndex source requestedRange\start
     finish: positionIndex source requestedRange\end
     if or? null? start null? finish [return []]
-    hints: []
     types: indexedValueTypes entry catalog
-    loop entry\model\assignments 'assignment [
-        key: to :string assignment\start
-        if not? key? types\declarations key [continue]
-        inferred: get types\declarations key
-        if or? inferred\end < start inferred\end > finish [continue]
-        append 'hints #[position: documentPosition source inferred\end
-                        label: inferred\kind kind: 1 paddingLeft: true]
+    positions: #[]
+    loop values types\declarations 'inferred [
+        offset: inferred\afterLabel
+        if or? offset < start offset > finish [continue]
+        right: and? offset < size source [not? in? (get source offset) [' ' '\t' '\r' '\n']]
+        set positions (to :string offset) #[label: inferred\kind paddingRight: right]
+    ]
+    loop keys types\stages 'key [
+        offset: to :integer key
+        if or? offset < start offset > finish [continue]
+        set positions key #[label: get types\stages key paddingRight: false]
+    ]
+    hints: []
+    loop (sort map keys positions 'key [to :integer key]) 'offset [
+        hint: get positions to :string offset
+        append 'hints #[position: documentPosition source offset label: hint\label
+                        kind: 1 paddingLeft: true paddingRight: hint\paddingRight]
     ]
     hints
 ]

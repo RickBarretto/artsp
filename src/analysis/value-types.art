@@ -20,6 +20,53 @@ valueCallable: function [token state][
     #[arity: size metadata\args name: name returns: returned]
 ]
 
+valueLiteralKind: function [word][
+    kind: literalSourceType word
+    if string? kind [return kind]
+    if or? prefix? word "{" prefix? word "«" [
+        ; Braced forms with a regex, template, or verbatim marker have their own types.
+        if prefix? word "{" [
+            if or? not? suffix? word "}" not? empty? match word {/^(\x7b\/|\x7b!|\x7b:)/} [return null]
+        ]
+        if and? prefix? word "««" not? suffix? word "»»" [return null]
+        return ":string"
+    ]
+    if not? empty? match word {/^'(?:\\.|[^'\\])'$/} [
+        return ":char"
+    ]
+    if prefix? word "'" [return ":literal"]
+    if prefix? word ":" [return ":type"]
+    null
+]
+
+inferredBlockKind?: function [kind][
+    and? string? kind [or? kind = ":block" prefix? kind "["]
+]
+
+literalBlockKind: function [state start finish depth][
+    if or? start >= finish depth > 32 [return ":block"]
+    tokens: state\tokens
+    element: null
+    cursor: start
+    while [cursor < finish][
+        word: first get tokens cursor
+        kind: valueLiteralKind word
+        if word = "[" [
+            ending: nextBlockEnd state\ends cursor finish
+            if ending >= finish [return ":block"]
+            kind: literalBlockKind state (cursor + 1) ending (depth + 1)
+            cursor: ending
+        ]
+        ; Bare words inside a literal block are stored as words, not evaluated.
+        if and? null? kind isDefinitionName word [kind: ":word"]
+        if null? kind [return ":block"]
+        if and? string? element element <> kind [return ":block"]
+        element: kind
+        inc 'cursor
+    ]
+    join @["[" element "]"]
+]
+
 valueAtom: function [state index depth][
     tokens: state\tokens
     if index >= size tokens [return null]
@@ -34,24 +81,12 @@ valueAtom: function [state index depth][
             if not? and? dictionary? inner [inner\next = endIndex] [return null]
             kind: inner\kind
         ]
+        if word = "[" [kind: literalBlockKind state (index + 1) endIndex (depth + 1)]
         if word = "@[" [kind: null]
         return #[next: (endIndex + 1) kind: kind]
     ]
-    kind: literalSourceType word
+    kind: valueLiteralKind word
     if string? kind [return #[next: (index + 1) kind: kind]]
-    if or? prefix? word "{" prefix? word "«" [
-        ; Braced forms with a regex, template, or verbatim marker have their own types.
-        if prefix? word "{" [
-            if or? not? suffix? word "}" not? empty? match word {/^(\x7b\/|\x7b!|\x7b:)/} [return null]
-        ]
-        if and? prefix? word "««" not? suffix? word "»»" [return null]
-        return #[next: (index + 1) kind: ":string"]
-    ]
-    if not? empty? match word {/^'(?:\\.|[^'\\])'$/} [
-        return #[next: (index + 1) kind: ":char"]
-    ]
-    if prefix? word "'" [return #[next: (index + 1) kind: ":literal"]]
-    if prefix? word ":" [return #[next: (index + 1) kind: ":type"]]
     offset: to :string first last token
     if key? state\bindings offset [
         binding: to :string get state\bindings offset
@@ -83,6 +118,10 @@ valueCall: function [state index callable input depth][
         ]
     ]
 
+    #[next: cursor kind: valueCallKind callable kinds]
+]
+
+valueCallKind: function [callable kinds][
     kind: callable\returns
     if in? callable\name ["add" "sub" "mul" "inc" "dec"] [
         numeric: every? kinds 'value [in? value [":integer" ":floating"]]
@@ -92,9 +131,35 @@ valueCall: function [state index callable input depth][
         if (first kinds) = ":string" [kind: ":string"]
     ]
     if callable\name = "size" [
-        if in? (first kinds) [":string" ":block" ":dictionary" ":binary"] [kind: ":integer"]
+        inputKind: first kinds
+        if or? in? inputKind [":string" ":dictionary" ":binary"] inferredBlockKind? inputKind [
+            kind: ":integer"
+        ]
     ]
-    #[next: cursor kind: kind]
+    kind
+]
+
+valuePipelineStage: function [state index callable input depth][
+    arrowIndex: index + 1
+    functionIndex: index + 2
+    tokens: state\tokens
+    if and? in? callable\name ["map" "filter"] and? inferredBlockKind? input\kind functionIndex < size tokens [
+        if "=>" = first get tokens arrowIndex [
+            callback: valueCallable (get tokens functionIndex) state
+            if not? and? dictionary? callback [callback\arity = 1] [return null]
+            kind: input\kind
+            if callable\name = "map" [
+                kind: ":block"
+                if prefix? input\kind "[" [
+                    element: slice input\kind 1 ((size input\kind) - 2)
+                    returned: valueCallKind callback @[element]
+                    if string? returned [kind: join @["[" returned "]"]]
+                ]
+            ]
+            return #[next: (functionIndex + 1) kind: kind]
+        ]
+    ]
+    valueCall state index callable input depth
 ]
 
 valueExpression: function [state index depth][
@@ -116,8 +181,16 @@ valueExpression: function [state index depth][
         if or? stage >= size tokens null? value\kind [return null]
         callable: valueCallable (get tokens stage) state
         if null? callable [return null]
-        value: valueCall state stage callable value depth
+        value: valuePipelineStage state stage callable value depth
         if null? value [return null]
+        if string? value\kind [
+            if value\next < size tokens [
+                afterStage: first get tokens value\next
+                if or? prefix? afterStage "." key? infixAliases (take afterStage 1) [return null]
+            ]
+            finish: 1 + last last get tokens (value\next - 1)
+            set state\stages (to :string finish) value\kind
+        ]
     ]
     value
 ]
@@ -133,6 +206,7 @@ indexedValueTypes: function [entry catalog][
     known: #[]
     types: #[]
     returns: #[]
+    stages: #[]
     loop model\occurrences 'occurrence [
         set bindings (to :string occurrence\start) occurrence\binding
     ]
@@ -144,7 +218,7 @@ indexedValueTypes: function [entry catalog][
     ]
     sites: #[]
     loop model\assignments 'assignment [set sites (to :string assignment\start) assignment]
-    state: #[tokens: tokens ends: ends bindings: bindings model: model catalog: catalog known: known returns: returns]
+    state: #[tokens: tokens ends: ends bindings: bindings model: model catalog: catalog known: known returns: returns stages: stages]
     index: neg 1
     loop tokens 'token [
         inc 'index
@@ -158,11 +232,11 @@ indexedValueTypes: function [entry catalog][
         if assignment\start <> assignment\binding [continue]
         value: valueExpression state (index + 1) 0
         if not? and? dictionary? value [string? value\kind] [continue]
-        finish: 1 + last last get tokens (value\next - 1)
-        set types offset #[kind: value\kind end: finish]
+        afterLabel: 1 + last last token
+        set types offset #[kind: value\kind afterLabel: afterLabel]
         if not? key? repeated offset [set known offset value\kind]
     ]
-    result: #[declarations: types known: known]
+    result: #[declarations: types known: known stages: stages]
     set entry "valueTypes" result
     result
 ]
