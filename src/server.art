@@ -137,7 +137,7 @@ dispatch: function [message][
                     set workspace "packageInstallQuickFix" true = get options "packageInstallQuickFix"
                 ]
             ]
-            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true callHierarchyProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" "] retriggerCharacters: [" "]]]]
+            result: #[capabilities: #[textDocumentSync: #[openClose: true change: 2] completionProvider: #[triggerCharacters: ["."] completionItem: #[labelDetailsSupport: true]] hoverProvider: true definitionProvider: true documentSymbolProvider: true workspaceSymbolProvider: true workspace: #[workspaceFolders: #[supported: true changeNotifications: true]] referencesProvider: true callHierarchyProvider: true codeActionProvider: #[codeActionKinds: ["quickfix"]] renameProvider: #[prepareProvider: true] signatureHelpProvider: #[triggerCharacters: [" " ":"] retriggerCharacters: [" " ":"]]]]
         ]
         "workspace/didChangeWorkspaceFolders" -> do [
             removed: workspaceRoots #[workspaceFolders: params\event\removed]
