@@ -33,7 +33,7 @@ print calculate 100 3
 ~~~~
 
 > [!IMPORTANT]
-> The v0.1 preview targets **Arturo 0.11.1 on Linux**, including WSL. You need
+> ArtSP v0.3.0 targets **Arturo 0.11.1 on Linux**, including WSL. You need
 > an editor running ArtSP as a language server to use the navigation example.
 
 [At a glance](#at-a-glance) · [Installation](#installation) ·
@@ -48,8 +48,10 @@ At a glance
 | --- | --- |
 | See what a function accepts | Show built-in hover docs and highlight the active argument for built-in and user-defined prefix calls. |
 | Discover a name or attribute | Complete built-ins, source labels, and built-in attributes such as `function.memoize`. |
-| Move through a file | Jump to definitions, find references, rename a binding, and browse top-level variables and nested functions in the Outline. |
-| Catch a mistake | Flag unmatched delimiters, unknown built-in attributes, and missing arguments at clear call boundaries. Offer a Quick Fix for likely typos. |
+| Move through a project | Follow local and installed package imports; search workspace symbols; find references; rename bindings; and browse call hierarchy. |
+| Catch a mistake | Diagnose unresolved calls, package import issues, unmatched delimiters, unknown attributes, and missing arguments. Get targeted Quick Fixes. |
+| Understand values | See inferred types for assignments, collections, and pipeline stages. |
+| Find Arturo documentation | Open built-in source and official docs, with package links to pkgr.art. |
 
 Built-in documentation comes from the installed Arturo runtime. ArtSP parses
 workspace text as data and leaves imports unevaluated.
@@ -58,8 +60,8 @@ workspace text as data and leaves imports unevaluated.
 Installation
 ------------
 
-ArtSP v0.1 is a preview. From your ArtSP checkout, add the launcher to
-your shell's `PATH` for the current session.
+From your ArtSP checkout, add the launcher to your shell's `PATH` for the
+current session.
 
 ~~~~ sh
 export PATH="$(pwd)/bin:$PATH"
@@ -129,9 +131,9 @@ Documentation
 - [Roadmap](ROADMAP.md) tracks upcoming milestones.
 - [Development and testing](docs/development.md) covers the stdio checks,
   VS Code setup, and startup errors.
-- Navigation and rename work within the current document. Signature help
-  covers prefix calls. Cancellation can discard a reply after a handler
-  finishes.
+- Static analysis is conservative around dynamic Arturo behavior. Inference is
+  strongest for literal values, known declarations, and statically resolved
+  calls and pipelines.
 
 
 FAQ
