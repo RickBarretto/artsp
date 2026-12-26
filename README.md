@@ -1,3 +1,11 @@
+<p align="center">
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./assets/artsp-dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="./assets/artsp-light.svg">
+        <img src="./assets/artsp-color.svg" alt="ArtSP scorpion logo" width="120" />
+    </picture>
+</p>
+
 <h1 align="center"><i>inspect <b>ArtSP</b></i></h1>
 
 <p align="center">
