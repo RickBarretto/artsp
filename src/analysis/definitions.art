@@ -49,7 +49,7 @@ literalAssignmentType: function [tokens index][
 ]
 
 sourceIndex: function [source][
-    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: [] calls: [] reassigned: #[]]]
+    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: [] calls: [] reassigned: #[] testBodies: #[]]]
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
     ends: blockEnds tokens
     count: size tokens
@@ -62,6 +62,8 @@ sourceIndex: function [source][
     calls: []
     reassigned: #[]
     executable: #[]
+    testBlocks: #[]
+    testBodies: #[]
     unittEnd: null
     if and? in? "unitt" source in? "import" source [
         loop (packageImports source (size source)) 'spec [
@@ -83,7 +85,13 @@ sourceIndex: function [source][
             continue
         ]
         if blockStart? text [
-            switch or? text = "@[" key? executable (to :string index) [
+            blockKey: to :string index
+            if key? testBlocks blockKey [
+                set testBodies (to :string first span) get testBlocks blockKey
+                inc 'index
+                continue
+            ]
+            switch or? text = "@[" key? executable blockKey [
                 inc 'index
             ][index: 1 + nextBlockEnd ends index count]
             continue
@@ -172,12 +180,12 @@ sourceIndex: function [source][
                 append 'unresolved #[name: text start: first span]
                 append 'calls #[name: text start: first span binding: null caller: scope\owner]
                 if key? flowArguments text [
-                    markFlowBlocks tokens ends executable (index + 1) get flowArguments text
+                    markFlowBlocks tokens ends executable (index + 1) (get flowArguments text) true
                 ]
                 if and? integer? unittEnd (first span) >= unittEnd [
                     ; Unitt runs the body argument of each suite and case.
                     if in? text ["describe" "it"] [
-                        markFlowBlocks tokens ends executable (index + 1) [0 1]
+                        markFlowBlocks tokens ends testBlocks (index + 1) [0 1] (to :string first span)
                     ]
                 ]
             ]
@@ -188,7 +196,7 @@ sourceIndex: function [source][
     if not? empty? reassigned [
         calls: select calls 'call [not? key? reassigned (to :string call\binding)]
     ]
-    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations calls: calls reassigned: reassigned]
+    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations calls: calls reassigned: reassigned testBodies: testBodies]
 ]
 
 sourceOccurrences: function [source][

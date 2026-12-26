@@ -1,6 +1,6 @@
 ; Track pending calls while treating a completed group as one argument.
 missingArgument: function [frame][
-    parameter: get frame\parameters frame\next
+    parameter: signatureParameterLabel get frame\parameters frame\next
     #[start: frame\start end: frame\end severity: 2 code: "missing-argument"
       message: join @["Possible missing argument for " frame\name ": " parameter]]
 ]
@@ -73,6 +73,7 @@ scanSourceCalls: function [before catalog model importedCalls][
     recent: null
     pendingAttribute: false
     executable: true
+    testBody: false
     reliable: true
     lineBreak: false
     afterValue: false
@@ -87,6 +88,21 @@ scanSourceCalls: function [before catalog model importedCalls][
         if lineBreakToken? token [
             lineBreak: true
             continue
+        ]
+        offset: to :string first span
+        testCall: false
+        if key? importedCalls offset [
+            imported: get importedCalls offset
+            testCall: imported\testCall
+        ]
+        if and? testBody and? lineBreak testCall [
+            if and? reliable not? empty? calls [
+                pending: last calls
+                if pending\testCall [
+                    append 'issues missingArgument pending
+                    calls: []
+                ]
+            ]
         ]
         label: not? empty? match token {/^[A-Za-z_][A-Za-z0-9_?!-]*:$/}
         if and? label lineBreak [
@@ -110,8 +126,16 @@ scanSourceCalls: function [before catalog model importedCalls][
         pipe: false
         if or? blockStart? token token = "(" [
             append 'containers @[#[calls: calls opener: token executable: executable reliable: reliable
-                                  attributeValue: pendingAttribute]]
-            executable: and? executable token = "("
+                                  attributeValue: pendingAttribute testBody: testBody]]
+            testBody: false
+            if key? model\testBodies offset [
+                owner: get model\testBodies offset
+                if key? importedCalls owner [
+                    imported: get importedCalls owner
+                    testBody: imported\testCall
+                ]
+            ]
+            executable: or? testBody (and? executable token = "(")
             calls: []
             pendingAttribute: false
             reliable: true
@@ -127,8 +151,15 @@ scanSourceCalls: function [before catalog model importedCalls][
                     append 'issues missingArgument last calls
                 ]
             ]
+            if and? token = "]" testBody [
+                if and? reliable not? empty? calls [
+                    pending: last calls
+                    if pending\testCall [append 'issues missingArgument pending]
+                ]
+            ]
             calls: container\calls
             executable: container\executable
+            testBody: container\testBody
             reliable: container\reliable
             containers: take containers ((size containers) - 1)
             pendingAttribute: container\attributeValue
@@ -154,7 +185,6 @@ scanSourceCalls: function [before catalog model importedCalls][
         name: token
         signatureLabel: null
         supplied: 0
-        offset: to :string first span
         switch dictionary? entry\infix [
             name: entry\infix\name
             parameters: keys entry\infix\args
@@ -182,7 +212,7 @@ scanSourceCalls: function [before catalog model importedCalls][
         if piped [supplied: 1]
         afterValue: false
         if supplied < size parameters [
-            append 'calls #[name: name label: signatureLabel parameters: parameters next: supplied
+            append 'calls #[name: name label: signatureLabel parameters: parameters next: supplied testCall: testCall
                             start: first span end: (1 + last span)]
             recent: null
             continue
@@ -275,28 +305,36 @@ attributeSignature: function [before catalog importedCalls][
     #[signatures: @[signature] activeSignature: 0 activeParameter: 0]
 ]
 
+importedSignatureCalls: function [source uri cursor catalog model workspace packageRoot testsOnly][
+    importedCalls: #[]
+    if and? testsOnly empty? model\testBodies [return importedCalls]
+    if or? empty? workspace\roots not? in? "import" (take source cursor) [return importedCalls]
+    loop model\unresolved 'call [
+        if call\start >= cursor [break]
+        if key? catalog call\name [continue]
+        testName: in? call\name ["describe" "it" "expects"]
+        if and? testsOnly not? testName [continue]
+        lookup: visibleImportedSymbols source uri call\start
+            #[prefix: call\name exact: true] workspace packageRoot
+        if not? and? lookup\complete key? lookup\symbols call\name [continue]
+        imported: get lookup\symbols call\name
+        if not? dictionary? imported [continue]
+        if not? in? imported\declaration\kind [6 12] [continue]
+        testCall: and? testName [and? key? imported "module" imported\module = "unitt"]
+        if and? testsOnly not? testCall [continue]
+        details: new indexedImportedDetails workspace\index imported
+        set details "testCall" testCall
+        set importedCalls (to :string call\start) details
+    ]
+    importedCalls
+]
+
 sourceSignature: function [source uri cursor catalog workspace packageRoot][
     if cursor > 65536 [return null]
     before: take source cursor
     entry: indexedSource workspace\index uri source
     model: entry\model
-    importedCalls: #[]
-    if and? not? empty? workspace\roots in? "import" before [
-        loop model\unresolved 'call [
-            if call\start >= cursor [break]
-            if key? catalog call\name [continue]
-            lookup: visibleImportedSymbols source uri call\start
-                #[prefix: call\name exact: true] workspace packageRoot
-            if not? and? lookup\complete key? lookup\symbols call\name [continue]
-            imported: get lookup\symbols call\name
-            if dictionary? imported [
-                if in? imported\declaration\kind [6 12] [
-                    details: indexedImportedDetails workspace\index imported
-                    set importedCalls (to :string call\start) details
-                ]
-            ]
-        ]
-    ]
+    importedCalls: importedSignatureCalls source uri cursor catalog model workspace packageRoot false
     attribute: attributeSignature before catalog importedCalls
     if dictionary? attribute [return attribute]
     scan: scanSourceCalls before catalog model importedCalls

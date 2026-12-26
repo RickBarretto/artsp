@@ -136,6 +136,41 @@ def main():
         valued, = replies[19]
         assert valued["label"] == "be" and valued["insertText"] == "be: ", valued
         assert valued["command"]["command"] == "editor.action.triggerParameterHints"
+        incomplete_uri = (workspace / "incomplete.spec.art").as_uri()
+        incomplete = (
+            'import.version:4.0.1 {unitt}!\n'
+            'describe "Arturo" [\n'
+            '    it.async\n'
+            '    it "unfinished assertion" [\n'
+            '        expects\n'
+            '    ]\n'
+            '    it "valid arrow form" [\n'
+            '        expects -> true\n'
+            '    ]\n'
+            '    data: [expects]\n'
+            ']\n'
+        )
+        unitt_diagnostics = []
+        exchange(workspace, [
+            opened(incomplete_uri, incomplete),
+            change(incomplete_uri, 2, {"text": 'import {unitt}!\ndescribe "Arturo" [\n    it.async '}),
+            change(incomplete_uri, 3, {"text":
+                   'import {unitt}!\ndescribe "Arturo" [\n    it "typing" [\n        expects '}),
+        ], rootUri=workspace.as_uri(), env={**os.environ, "HOME": str(home)},
+           notifications=unitt_diagnostics)
+        closed, typing_case, typing_assertion = [
+            event["params"]["diagnostics"] for event in unitt_diagnostics
+        ]
+        assert [(issue["code"], issue["severity"], issue["message"]) for issue in closed] == [
+            ("missing-argument", 2, "Possible missing argument for it: description"),
+            ("missing-argument", 2, "Possible missing argument for expects: expression"),
+        ], closed
+        assert [issue["range"] for issue in closed] == [
+            location(incomplete_uri, 2, 4, 2)["range"],
+            location(incomplete_uri, 4, 8, 7)["range"],
+        ]
+        for typing in (typing_case, typing_assertion):
+            assert typing and all(issue["code"] == "unclosed-delimiter" for issue in typing), typing
         before, after = [event["params"]["diagnostics"] for event in notifications
                          if event["params"]["uri"] == uri]
         assert [issue["code"] for issue in after] == ["unknown-attribute"], after
