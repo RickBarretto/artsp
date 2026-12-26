@@ -1,17 +1,73 @@
-; Track pending prefix calls while treating a completed block as one argument.
+; Track pending calls while treating a completed group as one argument.
 missingArgument: function [frame][
     parameter: get frame\parameters frame\next
     #[start: frame\start end: frame\end severity: 2 code: "missing-argument"
       message: join @["Possible missing argument for " frame\name ": " parameter]]
 ]
 
-scanPrefixCalls: function [before catalog model][
+buildInfixAliases: function [catalog][
+    aliases: #[]
+    loop values catalog 'metadata [
+        if and? key? metadata "alias" key? metadata "infix?" [
+            if and? (get metadata "infix?") and? key? metadata "args" not? empty? metadata\alias [
+                aliasName: metadata\alias
+                initial: take aliasName 1
+                candidates: switch key? aliases initial [get aliases initial][[]]
+                append 'candidates metadata
+                set aliases initial candidates
+            ]
+        ]
+    ]
+    aliases
+]
+
+callTokens: function [source aliases][
+    tokens: []
+    consumed: 0
+    loop (sourceTokens source) 'entry [
+        text: first entry
+        span: last entry
+        start: first span
+        if start < consumed [continue]
+        initial: take text 1
+        target: null
+        length: 0
+        if key? aliases initial [
+            loop (get aliases initial) 'metadata [
+                aliasName: metadata\alias
+                finish: start + size aliasName
+                if and? (size aliasName) > length finish =< size source [
+                    if aliasName = slice source start (finish - 1) [
+                        target: metadata
+                        length: size aliasName
+                    ]
+                ]
+            ]
+        ]
+        ; The source lexer groups signed numbers for type inference. At a call
+        ; site Arturo parses the minus as an operator, even without whitespace.
+        signedNumber: not? empty? match text {/^-[0-9]/}
+        if and? dictionary? target or? signedNumber length >= size text [
+            consumed: start + length
+            append 'tokens @[#[text: target\alias span: @[start consumed - 1] infix: target]]
+            if signedNumber [
+                text: slice text length ((size text) - 1)
+                append 'tokens @[#[text: text span: @[consumed last span] infix: null]]
+            ]
+            continue
+        ]
+        append 'tokens @[#[text: text span: span infix: null]]
+    ]
+    tokens
+]
+
+scanSourceCalls: function [before catalog model][
     issues: []
     references: #[]
     loop model\occurrences 'entry [
         set references (to :string entry\start) (to :string entry\binding)
     ]
-    tokens: sourceTokens before
+    tokens: callTokens before infixAliases
     calls: []
     containers: []
     recent: null
@@ -19,12 +75,16 @@ scanPrefixCalls: function [before catalog model][
     executable: true
     reliable: true
     lineBreak: false
+    afterValue: false
+    pipe: false
+    index: 0
     loop tokens 'entry [
-        token: first entry
-        span: last entry
+        inc 'index
+        token: entry\text
+        span: entry\span
         initial: first token
         if initial = ';' [continue]
-        if or? initial = '\r' initial = '\n' [
+        if lineBreakToken? token [
             lineBreak: true
             continue
         ]
@@ -36,13 +96,27 @@ scanPrefixCalls: function [before catalog model][
             reliable: true
         ]
         lineBreak: false
+        if token = "|" [
+            pipe: and? afterValue empty? calls
+            afterValue: false
+            recent: null
+            if not? pipe [
+                reliable: false
+                calls: []
+            ]
+            continue
+        ]
+        piped: pipe
+        pipe: false
         if or? blockStart? token token = "(" [
-            append 'containers @[#[calls: calls opener: token executable: executable reliable: reliable]]
+            append 'containers @[#[calls: calls opener: token executable: executable reliable: reliable
+                                  attributeValue: pendingAttribute]]
             executable: and? executable token = "("
             calls: []
             pendingAttribute: false
             reliable: true
             recent: null
+            afterValue: false
             continue
         ]
         if in? token ["]" ")"][
@@ -57,9 +131,11 @@ scanPrefixCalls: function [before catalog model][
             executable: container\executable
             reliable: container\reliable
             containers: take containers ((size containers) - 1)
+            pendingAttribute: container\attributeValue
+            afterValue: false
         ]
         if initial = '.' [
-            pendingAttribute: not? empty? match token {/:$/}
+            pendingAttribute: suffix? token ":"
             if pendingAttribute [reliable: false]
             continue
         ]
@@ -67,28 +143,57 @@ scanPrefixCalls: function [before catalog model][
             pendingAttribute: false
             continue
         ]
-        if or? label in? token ["|" "+" "-" "*" "/" "=" "\\"] [
+        if or? label in? token ["->" "=>" "::" "\\"] [
             if not? label [reliable: false]
+            afterValue: false
             calls: []
             recent: null
             continue
         ]
         parameters: []
+        name: token
+        supplied: 0
         offset: to :string first span
-        switch in? offset keys references [
-            binding: get references offset
-            if key? model\functions binding [
-                metadata: get model\functions binding
-                parameters: metadata\parameters
-            ]
+        switch dictionary? entry\infix [
+            name: entry\infix\name
+            parameters: keys entry\infix\args
+            if afterValue [supplied: 1]
         ][
-            if key? catalog token [
-                metadata: get catalog token
-                if in? "args" keys metadata [parameters: keys metadata\args]
+            switch key? references offset [
+                binding: get references offset
+                if key? model\functions binding [
+                    metadata: get model\functions binding
+                    parameters: metadata\parameters
+                ]
+            ][
+                if key? catalog token [
+                    metadata: get catalog token
+                    if key? metadata "args" [parameters: keys metadata\args]
+                ]
             ]
         ]
-        if not? empty? parameters [
-            append 'calls #[name: token parameters: parameters next: 0 start: first span end: (1 + last span)]
+        if piped [supplied: 1]
+        afterValue: false
+        if supplied < size parameters [
+            append 'calls #[name: name parameters: parameters next: supplied start: first span end: (1 + last span)]
+            recent: null
+            continue
+        ]
+        if and? piped empty? parameters [reliable: false]
+        afterValue: true
+        ; An infix call consumes the preceding value before its parent sees it.
+        followingIndex: index
+        followingInfix: false
+        while [followingIndex < size tokens][
+            following: get tokens followingIndex
+            if or? lineBreakToken? following\text prefix? following\text ";" [
+                inc 'followingIndex
+                continue
+            ]
+            followingInfix: dictionary? following\infix
+            break
+        ]
+        if followingInfix [
             recent: null
             continue
         ]
@@ -108,8 +213,10 @@ scanPrefixCalls: function [before catalog model][
         ]
     ]
     if not? empty? tokens [
-        if (first first last tokens) = ';' [return #[active: null issues: issues]]
+        lastToken: last tokens
+        if (first lastToken\text) = ';' [return #[active: null issues: issues]]
     ]
+    if pipe [return #[active: null issues: issues]]
     trailingSpace: not? empty? match before {/\s$/}
     active: switch and? not? trailingSpace dictionary? recent [recent][
         switch empty? calls [null][last calls]
@@ -119,7 +226,7 @@ scanPrefixCalls: function [before catalog model][
 
 sourceSignature: function [source cursor catalog][
     if cursor > 65536 [return null]
-    scan: scanPrefixCalls (take source cursor) catalog (sourceIndex source)
+    scan: scanSourceCalls (take source cursor) catalog (sourceIndex source)
     active: scan\active
     if null? active [return null]
     label: join.with: " " append @[active\name] active\parameters
