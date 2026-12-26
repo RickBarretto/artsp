@@ -129,7 +129,7 @@ def main():
         *document_requests("textDocument/definition", "untitled:right-edge",
                            "price: 100\nprint price", [(19, 1, 11)]),
         *document_requests("textDocument/hover", "untitled:generated-builtin",
-                           "acceleration?", [(109, 0, 3)]),
+                           "acceleration?\ngreaterOrEqual?", [(109, 0, 3), (110, 1, 3)]),
         *document_requests("textDocument/hover", "untitled:builtin-hover",
                            "join.with:\ntrue\nreplace", [(50, 0, 2), (51, 1, 2), (52, 2, 2)]),
         *document_requests("textDocument/hover", "untitled:alias-hover",
@@ -302,10 +302,11 @@ def main():
     ) in markdown
     assert markdown.split("\n\n")[-2] == "---"
     source_root = "https://github.com/arturo-lang/arturo/blob/v0.11.1/src/library"
-    assert markdown.endswith(f"[View source](<{source_root}/Collections.nim#:~:text=builtin%20%22append%22%2C>)")
-    assert replies[109]["contents"]["value"].endswith(
-        f"[View source](<{source_root}/Quantities.nim#:~:text=builtin%20%22acceleration%3F%22%2C>)"
-    )
+    docs_root = "https://arturo-lang.io/documentation/library"
+    assert f"[View source](<{source_root}/Collections.nim#:~:text=builtin%20%22append%22%2C>)" in markdown
+    assert markdown.endswith(f"[View docs](<{docs_root}/collections/append/>)")
+    assert f"[View source](<{source_root}/Quantities.nim#:~:text=builtin%20%22acceleration%3F%22%2C>)" in replies[109]["contents"]["value"]
+    assert replies[110]["contents"]["value"].endswith(f"[View docs](<{docs_root}/comparison/greaterorequal-/>)")
     assert "**Examples**\n\n```arturo\n" in markdown
     assert markdown.count("```arturo") == 5
     assert all(f"**{section}**" not in markdown for section in
@@ -321,7 +322,8 @@ def main():
     constant_hover = replies[51]["contents"]["value"]
     assert "```arturo\ntrue :logical\n```" in constant_hover
     assert "\n\n---\n\nLibrary Logic\n\n---\n\n[View source]" in constant_hover
-    assert constant_hover.endswith(f"[View source](<{source_root}/Logic.nim#:~:text=constant%20%22true%22%2C>)")
+    assert f"[View source](<{source_root}/Logic.nim#:~:text=constant%20%22true%22%2C>)" in constant_hover
+    assert constant_hover.endswith(f"[View docs](<{docs_root}/logic/true/>)")
     assert "| Attribute |" not in constant_hover
     assert all(f"**{section}**" not in constant_hover for section in
                ("Parameters", "Attributes", "Returns", "Examples"))
@@ -337,7 +339,8 @@ def main():
     )
     assert "**Examples**\n\n```arturo\n" in replace_hover
     assert replace_hover.count("\n```\n\n---\n\n```arturo\n") == 2
-    assert replace_hover.endswith(f"[View source](<{source_root}/Strings.nim#:~:text=builtin%20%22replace%22%2C>)")
+    assert f"[View source](<{source_root}/Strings.nim#:~:text=builtin%20%22replace%22%2C>)" in replace_hover
+    assert replace_hover.endswith(f"[View docs](<{docs_root}/strings/replace/>)")
     for request in (53, 54):
         assert replies[request]["contents"] == hover
         assert replies[request]["range"] == {

@@ -122,10 +122,18 @@ builtinHover: function [metadata][
             append 'sections join.with: "\n\n---\n\n" blocks
         ]
     ]
+    links: []
     url: builtinSourceUrl metadata
-    if string? url [
+    if string? url [append 'links join @["[View source](<" url ">)"]]
+    if key? metadata "module" [
+        library: lower metadata\module
+        slug: lower replace metadata\name {/[^A-Za-z0-9_-]/} "-"
+        docs: join @["https://arturo-lang.io/documentation/library/" library "/" slug "/"]
+        append 'links join @["[View docs](<" docs ">)"]
+    ]
+    if not? empty? links [
         if (last sections) <> "---" [append 'sections "---"]
-        append 'sections join @["[View source](<" url ">)"]
+        append 'sections join.with: " · " links
     ]
     #[contents: #[kind: "markdown" value: join.with: "\n\n" sections]]
 ]
