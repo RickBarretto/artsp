@@ -236,6 +236,45 @@ signatureParameterLabel: function [name][
     switch and? prefix? name "_" (size name) > 1 [slice name 1 ((size name) - 1)][name]
 ]
 
+attributeSignature: function [before catalog importedCalls][
+    tokens: definitionTokens before
+    if empty? tokens [return null]
+    token: first last tokens
+    if empty? match token {/^\.[A-Za-z_][A-Za-z0-9_?!-]*:$/} [return null]
+    ownerToken: attributeOwner tokens
+    if null? ownerToken [return null]
+    owner: first ownerToken
+    if owner = "$" [owner: "function"]
+    name: slice token 1 ((size token) - 2)
+    types: []
+    description: null
+    if key? catalog owner [
+        metadata: get catalog owner
+        if key? metadata "attrs" [
+            if key? metadata\attrs name [
+                option: get metadata\attrs name
+                types: map option\types 'kind [append ":" to :string kind]
+                description: option\description
+            ]
+        ]
+    ]
+    offset: to :string first last ownerToken
+    if key? importedCalls offset [
+        metadata: get importedCalls offset
+        loop metadata\options 'option [
+            if option\name <> name [continue]
+            types: option\types
+            description: option\description
+            break
+        ]
+    ]
+    value: switch empty? types ["value"][join.with: " | " types]
+    parameter: #[label: value]
+    if string? description [set parameter "documentation" description]
+    signature: #[label: join @[owner token " " value] parameters: @[parameter]]
+    #[signatures: @[signature] activeSignature: 0 activeParameter: 0]
+]
+
 sourceSignature: function [source uri cursor catalog workspace packageRoot][
     if cursor > 65536 [return null]
     before: take source cursor
@@ -258,6 +297,8 @@ sourceSignature: function [source uri cursor catalog workspace packageRoot][
             ]
         ]
     ]
+    attribute: attributeSignature before catalog importedCalls
+    if dictionary? attribute [return attribute]
     scan: scanSourceCalls before catalog model importedCalls
     active: scan\active
     if null? active [return null]

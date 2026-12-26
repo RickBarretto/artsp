@@ -60,6 +60,9 @@ def main():
         attributes = source.replace('it "runs code"', 'it.skip: false "runs code"')
         attributes = attributes.replace("expects (double 5) 10", "expects.be: 'equal? @[double 5 10]")
 
+        partial_uri = (workspace / "attribute-completion.spec.art").as_uri()
+        partial = 'import.version:4.0.1 {unitt}!\ndescribe "Arturo" [\n    it.s\n    expects.b\n]\n'
+
         def at(request, method, line, column, document=uri):
             return {"id": request, "method": f"textDocument/{method}", "params": {
                 "textDocument": {"uri": document}, "position": {"line": line, "character": column},
@@ -84,6 +87,11 @@ def main():
             at(13, "signatureHelp", 5, len("        expects.be: 'equal? "), attributes_uri),
             at(14, "completion", 4, 8, attributes_uri),
             at(15, "completion", 5, 17, attributes_uri),
+            at(16, "signatureHelp", 5, len("        expects.be:"), attributes_uri),
+            at(17, "signatureHelp", 5, len("        expects.be: "), attributes_uri),
+            opened(partial_uri, partial),
+            at(18, "completion", 2, len("    it.s"), partial_uri),
+            at(19, "completion", 3, len("    expects.b"), partial_uri),
             opened(helper.as_uri(), helper_source + "tripleVal: function [value][value * 3]\n"),
             change(uri, 2, {"text": source}),
         ], rootUri=workspace.as_uri(), env={**os.environ, "HOME": str(home)},
@@ -114,6 +122,20 @@ def main():
             assert "_" + parameter not in signature["label"].split(), signature
         assert [item["label"] for item in replies[14]] == ["skip"]
         assert [item["label"] for item in replies[15]] == ["be"]
+        assert "insertText" not in replies[15][0]
+        for request in (16, 17):
+            response = replies[request]
+            assert response["activeParameter"] == 0, response
+            signature, = response["signatures"]
+            assert signature["label"] == "expects.be: :literal", signature
+            assert signature["parameters"] == [
+                {"label": ":literal", "documentation": "Choose the predicate."},
+            ], signature
+        flag, = replies[18]
+        assert flag["label"] == "skip" and "insertText" not in flag, flag
+        valued, = replies[19]
+        assert valued["label"] == "be" and valued["insertText"] == "be: ", valued
+        assert valued["command"]["command"] == "editor.action.triggerParameterHints"
         before, after = [event["params"]["diagnostics"] for event in notifications
                          if event["params"]["uri"] == uri]
         assert [issue["code"] for issue in after] == ["unknown-attribute"], after

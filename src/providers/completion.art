@@ -28,6 +28,20 @@ attributeOwner: function [tokens][
     null
 ]
 
+attributeCompletionItem: function [name types description source cursor][
+    item: #[label: name kind: 10 detail: join.with: " | " types]
+    if string? description [set item "documentation" description]
+    if and? (not? empty? types) types <> [":logical"] [
+        suffix: sourceGap source cursor (size source)
+        if empty? match suffix {/^[A-Za-z0-9_?!-]*:/} [
+            set item "insertText" append name ": "
+            set item "command" #[title: "Show attribute parameter hint"
+                                 command: "editor.action.triggerParameterHints"]
+        ]
+    ]
+    item
+]
+
 completionDetail: function [metadata][
     if metadata\type <> :function [return append ":" to :string metadata\type]
     label: join.with: " " append @[metadata\name] (keys metadata\args)
@@ -145,9 +159,7 @@ sourceCompletion: function [source uri cursor catalog workspace packageRoot][
                     details: indexedImportedDetails workspace\index imported
                     loop details\options 'option [
                         if prefix? option\name prefix [
-                            item: #[label: option\name kind: 10 detail: join.with: " | " option\types]
-                            if string? option\description [set item "documentation" option\description]
-                            append 'items item
+                            append 'items attributeCompletionItem option\name option\types option\description source cursor
                         ]
                     ]
                     return items
@@ -158,8 +170,7 @@ sourceCompletion: function [source uri cursor catalog workspace packageRoot][
                     if prefix? name prefix [
                         attribute: get metadata\attrs name
                         types: map attribute\types 'kind [append ":" to :string kind]
-                        append 'items #[label: name kind: 10 detail: join.with: " | " types
-                                        documentation: attribute\description]
+                        append 'items attributeCompletionItem name types attribute\description source cursor
                     ]
                 ]
                 return items
