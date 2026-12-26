@@ -1,0 +1,32 @@
+valueInlayHints: function [entry requestedRange catalog][
+    source: entry\source
+    start: positionIndex source requestedRange\start
+    finish: positionIndex source requestedRange\end
+    if or? null? start null? finish [return []]
+    hints: []
+    types: indexedValueTypes entry catalog
+    loop entry\model\assignments 'assignment [
+        key: to :string assignment\start
+        if not? key? types\declarations key [continue]
+        inferred: get types\declarations key
+        if or? inferred\end < start inferred\end > finish [continue]
+        append 'hints #[position: documentPosition source inferred\end
+                        label: inferred\kind kind: 1 paddingLeft: true]
+    ]
+    hints
+]
+
+valueHover: function [entry target catalog][
+    types: indexedValueTypes entry catalog
+    offset: to :string target\start
+    binding: to :string target\binding
+    kind: switch key? types\declarations offset [
+        inferred: get types\declarations offset
+        inferred\kind
+    ][
+        switch key? types\known binding [get types\known binding][null]
+    ]
+    if null? kind [return null]
+    #[contents: #[kind: "markdown" value: hoverCode join @[target\name " " kind]]
+      range: occurrenceRange entry\source target]
+]

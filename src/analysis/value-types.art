@@ -1,0 +1,168 @@
+valueCallable: function [token state][
+    name: first token
+    offset: to :string first last token
+    if key? state\bindings offset [
+        binding: to :string get state\bindings offset
+        if not? key? state\model\functions binding [return null]
+        if key? state\model\reassigned binding [return null]
+        metadata: get state\model\functions binding
+        returned: switch key? state\returns binding [get state\returns binding][null]
+        return #[arity: size metadata\parameters name: null returns: returned]
+    ]
+    if not? key? state\catalog name [return null]
+    metadata: get state\catalog name
+    if metadata\type <> :function [return null]
+    returns: switch key? metadata "returns" [metadata\returns][[]]
+    returned: switch (size returns) = 1 [
+        kind: first returns
+        switch in? kind [:any :nothing] [null][append ":" to :string kind]
+    ][null]
+    #[arity: size metadata\args name: name returns: returned]
+]
+
+valueAtom: function [state index depth][
+    tokens: state\tokens
+    if index >= size tokens [return null]
+    token: get tokens index
+    word: first token
+    if or? blockStart? word word = "(" [
+        endIndex: nextBlockEnd state\ends index (size tokens)
+        if endIndex >= size tokens [return null]
+        kind: switch word = "#[" [":dictionary"][":block"]
+        if word = "(" [
+            inner: valueExpression state (index + 1) (depth + 1)
+            if not? and? dictionary? inner [inner\next = endIndex] [return null]
+            kind: inner\kind
+        ]
+        if word = "@[" [kind: null]
+        return #[next: (endIndex + 1) kind: kind]
+    ]
+    kind: literalSourceType word
+    if string? kind [return #[next: (index + 1) kind: kind]]
+    if or? prefix? word "{" prefix? word "«" [
+        ; Braced forms with a regex, template, or verbatim marker have their own types.
+        if prefix? word "{" [
+            if or? not? suffix? word "}" not? empty? match word {/^(\x7b\/|\x7b!|\x7b:)/} [return null]
+        ]
+        if and? prefix? word "««" not? suffix? word "»»" [return null]
+        return #[next: (index + 1) kind: ":string"]
+    ]
+    if not? empty? match word {/^'(?:\\.|[^'\\])'$/} [
+        return #[next: (index + 1) kind: ":char"]
+    ]
+    if prefix? word "'" [return #[next: (index + 1) kind: ":literal"]]
+    if prefix? word ":" [return #[next: (index + 1) kind: ":type"]]
+    offset: to :string first last token
+    if key? state\bindings offset [
+        binding: to :string get state\bindings offset
+        if key? state\model\functions binding [return null]
+        kind: switch key? state\known binding [get state\known binding][null]
+        return #[next: (index + 1) kind: kind]
+    ]
+    if key? state\catalog word [
+        metadata: get state\catalog word
+        if metadata\type <> :function [
+            return #[next: (index + 1) kind: append ":" to :string metadata\type]
+        ]
+    ]
+    null
+]
+
+valueCall: function [state index callable input depth][
+    kinds: []
+    if dictionary? input [append 'kinds input\kind]
+    remaining: callable\arity - size kinds
+    if remaining < 0 [return null]
+    cursor: index + 1
+    if remaining > 0 [
+        loop 1..remaining 'argument [
+            value: valueAtom state cursor depth
+            if null? value [return null]
+            append 'kinds value\kind
+            cursor: value\next
+        ]
+    ]
+
+    kind: callable\returns
+    if in? callable\name ["add" "sub" "mul" "inc" "dec"] [
+        numeric: every? kinds 'value [in? value [":integer" ":floating"]]
+        if numeric [kind: switch in? ":floating" kinds [":floating"][":integer"]]
+    ]
+    if in? callable\name ["upper" "lower"] [
+        if (first kinds) = ":string" [kind: ":string"]
+    ]
+    if callable\name = "size" [
+        if in? (first kinds) [":string" ":block" ":dictionary" ":binary"] [kind: ":integer"]
+    ]
+    #[next: cursor kind: kind]
+]
+
+valueExpression: function [state index depth][
+    tokens: state\tokens
+    if or? depth > 32 index >= size tokens [return null]
+    token: get tokens index
+    callable: valueCallable token state
+    value: switch dictionary? callable [
+        valueCall state index callable null depth
+    ][valueAtom state index depth]
+    if null? value [return null]
+    while [value\next < size tokens][
+        following: first get tokens value\next
+        if following <> "|" [
+            if or? prefix? following "." key? infixAliases (take following 1) [return null]
+            break
+        ]
+        stage: value\next + 1
+        if or? stage >= size tokens null? value\kind [return null]
+        callable: valueCallable (get tokens stage) state
+        if null? callable [return null]
+        value: valueCall state stage callable value depth
+        if null? value [return null]
+    ]
+    value
+]
+
+indexedValueTypes: function [entry catalog][
+    if key? entry "valueTypes" [return entry\valueTypes]
+    model: entry\model
+    source: entry\source
+    tokens: select (definitionTokens source) 'token [not? prefix? first token ";"]
+    ends: blockEnds tokens
+    bindings: #[]
+    repeated: #[]
+    known: #[]
+    types: #[]
+    returns: #[]
+    loop model\occurrences 'occurrence [
+        set bindings (to :string occurrence\start) occurrence\binding
+    ]
+    assignments: #[]
+    loop model\assignments 'assignment [
+        binding: to :string assignment\binding
+        if key? assignments binding [set repeated binding true]
+        set assignments binding true
+    ]
+    sites: #[]
+    loop model\assignments 'assignment [set sites (to :string assignment\start) assignment]
+    state: #[tokens: tokens ends: ends bindings: bindings model: model catalog: catalog known: known returns: returns]
+    index: neg 1
+    loop tokens 'token [
+        inc 'index
+        offset: to :string first last token
+        if key? model\functions offset [
+            shape: functionShape tokens ends (index + 1)
+            if dictionary? shape [set returns offset simpleFunctionReturn tokens ends shape]
+        ]
+        if not? key? sites offset [continue]
+        assignment: get sites offset
+        if assignment\start <> assignment\binding [continue]
+        value: valueExpression state (index + 1) 0
+        if not? and? dictionary? value [string? value\kind] [continue]
+        finish: 1 + last last get tokens (value\next - 1)
+        set types offset #[kind: value\kind end: finish]
+        if not? key? repeated offset [set known offset value\kind]
+    ]
+    result: #[declarations: types known: known]
+    set entry "valueTypes" result
+    result
+]

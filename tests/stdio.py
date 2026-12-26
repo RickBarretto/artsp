@@ -382,7 +382,7 @@ def main():
         "uri": "untitled:right-edge",
         "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 5}},
     }
-    assert replies[20] is None and replies[21] is None
+    assert "price :integer" in replies[20]["contents"]["value"] and replies[21] is None
     assert replies[22]["placeholder"] == "price"
     edits = replies[23]["changes"]["untitled:rename"]
     assert [(edit["range"]["start"], edit["newText"]) for edit in edits] == [
