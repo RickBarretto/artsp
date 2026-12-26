@@ -47,7 +47,7 @@ literalAssignmentType: function [tokens index][
 ]
 
 sourceIndex: function [source][
-    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: []]]
+    if (size source) > 65536 [return #[occurrences: [] unresolved: [] functions: #[] declarations: [] calls: []]]
     tokens: select (definitionTokens source) 'entry [(first first entry) <> ';']
     ends: blockEnds tokens
     count: size tokens
@@ -57,6 +57,8 @@ sourceIndex: function [source][
     unresolved: []
     functions: #[]
     declarations: []
+    calls: []
+    reassigned: #[]
     executable: #[]
     index: 0
     while [index < count][
@@ -132,6 +134,8 @@ sourceIndex: function [source][
                 index: shape\bodyStart + 1
                 continue
             ]
+            bindingKey: to :string binding
+            if key? functions bindingKey [set reassigned bindingKey true]
             if and? not? known null? scope\owner [
                 append 'declarations #[name: name kind: 13 start: declarationStart
                                        end: (1 + last span) parent: null
@@ -142,7 +146,13 @@ sourceIndex: function [source][
             resolved: false
             loop reverse scopes 'candidate [
                 if key? candidate\bindings text [
-                    append 'occurrences #[name: text start: first span binding: get candidate\bindings text]
+                    binding: get candidate\bindings text
+                    occurrence: #[name: text start: first span binding: binding]
+                    append 'occurrences occurrence
+                    bindingKey: to :string binding
+                    if key? functions bindingKey [
+                        append 'calls #[name: text start: occurrence\start binding: binding caller: scope\owner]
+                    ]
                     resolved: true
                     break
                 ]
@@ -156,7 +166,11 @@ sourceIndex: function [source][
         ]
         inc 'index
     ]
-    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations]
+    ; A function body can run after its target binding has been overwritten.
+    if not? empty? reassigned [
+        calls: select calls 'call [not? key? reassigned (to :string call\binding)]
+    ]
+    #[occurrences: occurrences unresolved: unresolved functions: functions declarations: declarations calls: calls]
 ]
 
 sourceOccurrences: function [source][
