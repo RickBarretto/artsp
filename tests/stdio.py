@@ -434,7 +434,8 @@ def main():
     assert issue["message"] == "Unresolved call: prcie"
     assert replies[1]["capabilities"]["codeActionProvider"]["codeActionKinds"] == ["quickfix"]
     for request, version in [(34, 1), (37, 2)]:
-        action, = replies[request]
+        action, ignore = replies[request]
+        assert ignore["title"] == "Add ignore comment", ignore
         assert action["kind"] == "quickfix"
         assert action["title"] == "Replace `prcie` with `price`"
         assert action["edit"]["documentChanges"] == [{

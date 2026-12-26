@@ -46,17 +46,30 @@ callHeadWithArgument?: function [source tokens index finish][
     not? empty? match (slice source previousEnd (currentStart - 1)) {/[\r\n]/}
 ]
 
-unresolvedCallSuppressions: function [source tokens][
+diagnosticLineBounds: function [source start finish][
+    while [start > 0][
+        if in? (get source (start - 1)) ['\r' '\n'] [break]
+        dec 'start
+    ]
+    while [finish < size source][
+        if in? (get source finish) ['\r' '\n'] [break]
+        inc 'finish
+    ]
+    #[start: start end: finish]
+]
+
+diagnosticSuppressions: function [source][
     suppressions: []
-    loop tokens 'entry [
-        if empty? match (first entry) {/^;[ \t]*artsp:[ \t]*ignore[ \t]+unresolved-call[ \t]*(?:;.*)?$/} [continue]
+    if not? in? "artsp:" source [return suppressions]
+    loop (definitionTokens source) 'entry [
+        text: first entry
+        if not? prefix? text ";" [continue]
+        directives: match text {/;[ \t]*artsp:[ \t]*ignore[ \t]+[a-z][a-z0-9-]*(?=[ \t]*(?:;|$))/}
+        if empty? directives [continue]
+        codes: map directives 'directive [last match directive {/[a-z][a-z0-9-]*/}]
         comment: first last entry
-        start: comment
-        while [start > 0][
-            if in? (get source (start - 1)) ['\r' '\n'] [break]
-            dec 'start
-        ]
-        append 'suppressions #[start: start end: comment]
+        line: diagnosticLineBounds source comment comment
+        append 'suppressions #[start: line\start end: comment codes: codes]
     ]
     suppressions
 ]
@@ -66,8 +79,6 @@ sourceDiagnostics: function [source catalog model importedCalls][
     issues: []
     if (size source) > 65536 [return issues]
     tokens: definitionTokens source
-    suppressions: unresolvedCallSuppressions source tokens
-    suppressionIndex: 0
     hasImports: in? "import" source
     bound: #[]
     loop model\occurrences 'entry [
@@ -110,20 +121,9 @@ sourceDiagnostics: function [source catalog model importedCalls][
         if and? key? unresolved (to :string start) not? key? catalog token [
             isCall: and? not? key? declaredNames token callHeadWithArgument? source tokens index finish
             if or? isCall hasImports [
-                ignored: false
-                while [suppressionIndex < size suppressions][
-                    suppression: get suppressions suppressionIndex
-                    if start < suppression\end [
-                        ignored: start >= suppression\start
-                        break
-                    ]
-                    inc 'suppressionIndex
-                ]
-                if not? ignored [
-                    code: switch isCall ["unresolved-call"]["import-candidate"]
-                    append 'issues #[start: start end: finish severity: 1 code: code
-                                     name: token message: append "Unresolved call: " token]
-                ]
+                code: switch isCall ["unresolved-call"]["import-candidate"]
+                append 'issues #[start: start end: finish severity: 1 code: code
+                                 name: token message: append "Unresolved call: " token]
             ]
         ]
 

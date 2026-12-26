@@ -46,13 +46,18 @@ def main():
                     assert params["uri"] not in events, events
                     events[params["uri"]] = params
 
-            def assert_updated(events, unresolved):
+            def assert_updated(events, unresolved, deleted=False):
                 for uri, version in [(main_file, 7), (direct, 12)]:
                     assert uri in events and events[uri]["version"] == version, events
                     diagnostics = events[uri]["diagnostics"]
                     if unresolved:
-                        issue, = diagnostics
+                        issue, *imports = diagnostics
                         assert issue["code"] == "unresolved-call" and issue["severity"] == 1
+                        if deleted and uri == direct:
+                            missing, = imports
+                            assert missing["code"] == "missing-local-import" and missing["severity"] == 1
+                        else:
+                            assert not imports, diagnostics
                         assert issue["data"]["version"] == version
                     else:
                         assert diagnostics == [], diagnostics
@@ -95,7 +100,7 @@ def main():
                                      "params": {"textDocument": {"uri": helper.as_uri()}}}), False)
 
                 helper.unlink()
-                assert_updated(step(watched(3)), True)
+                assert_updated(step(watched(3)), True, deleted=True)
                 helper.write_text(definition, encoding="utf-8")
                 assert_updated(step(watched(1)), False)
                 assert not step(watched(2)), "An unchanged result should not be republished"
