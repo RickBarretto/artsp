@@ -80,7 +80,7 @@ publishDiagnostics: function [uri version source][
         range: #[start: documentPosition source issue\start end: documentPosition source issue\end]
         diagnostic: #[range: range severity: issue\severity code: issue\code
                       source: "ArtSP" message: issue\message]
-        if in? issue\code ["possible-typo" "missing-package"] [set diagnostic "data" #[version: version]]
+        if in? issue\code ["possible-typo" "missing-package" "unresolved-call"] [set diagnostic "data" #[version: version]]
         append 'diagnostics diagnostic
     ]
     sendMessage #[jsonrpc: "2.0" method: "textDocument/publishDiagnostics"

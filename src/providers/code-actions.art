@@ -1,3 +1,89 @@
+unresolvedCallEdit: function [uri version source diagnostic title offset text][
+    position: documentPosition source offset
+    edit: #[range: #[start: position end: position] newText: text]
+    change: #[textDocument: #[uri: uri version: version] edits: @[edit]]
+    #[title: title kind: "quickfix" diagnostics: @[diagnostic] edit: #[documentChanges: @[change]]]
+]
+
+unresolvedCallActions: function [uri version source issue diagnostic][
+    lineStart: issue\start
+    while [lineStart > 0][
+        if in? (get source (lineStart - 1)) ['\r' '\n'] [break]
+        dec 'lineStart
+    ]
+    lineEnd: issue\end
+    while [lineEnd < size source][
+        if in? (get source lineEnd) ['\r' '\n'] [break]
+        inc 'lineEnd
+    ]
+
+    actions: []
+    tokens: definitionTokens source
+    ends: blockEnds tokens
+    commentStart: null
+    callIndex: null
+    statement: null
+    index: neg 1
+    loop tokens 'entry [
+        inc 'index
+        span: last entry
+        start: first span
+        if start >= lineEnd [break]
+        if start < lineStart [continue]
+        text: first entry
+        if null? statement [statement: entry]
+        if start = issue\start [callIndex: index]
+        if (first text) = ';' [commentStart: start break]
+        ; Appending a comment here would put it inside a multiline value.
+        if (last span) >= lineEnd [return actions]
+    ]
+    switch null? commentStart [
+        append 'actions unresolvedCallEdit uri version source diagnostic "Add ignore comment"
+            lineEnd " ; artsp: ignore unresolved-call"
+    ][
+        append 'actions unresolvedCallEdit uri version source diagnostic "Add ignore comment"
+            commentStart "; artsp: ignore unresolved-call "
+    ]
+
+    if or? null? callIndex null? statement [return actions]
+    statementStart: first last statement
+    inline: false
+    if statementStart <> issue\start [
+        if callIndex = 0 [return actions]
+        previous: get tokens (callIndex - 1)
+        switch in? (first previous) ["[" "@["] [
+            ; A case or function body can start on the same line as its opener.
+            statementStart: issue\start
+            inline: true
+        ][
+            if or? previous <> statement not? suffix? (first statement) ":" [return actions]
+        ]
+    ]
+
+    parameters: []
+    cursor: callIndex + 1
+    while [cursor < size tokens][
+        entry: get tokens cursor
+        text: first entry
+        if (first last entry) >= lineEnd [break]
+        if or? (first text) = ';' in? text ["]" ")"] [break]
+        next: expressionEnd tokens ends cursor
+        if or? next =< cursor next > size tokens [return actions]
+        argument: get tokens (next - 1)
+        if (last last argument) >= lineEnd [return actions]
+        append 'parameters append "arg" (to :string (1 + size parameters))
+        cursor: next
+    ]
+    if empty? parameters [return actions]
+    indent: switch statementStart = lineStart [""][slice source lineStart (statementStart - 1)]
+    eol: switch in? "\r\n" source ["\r\n"][switch in? "\r" source ["\r"]["\n"]]
+    separator: switch inline [" "][append eol indent]
+    stub: join @[issue\name ": function [" (join.with: " " parameters) "][null]" separator]
+    append 'actions unresolvedCallEdit uri version source diagnostic "Create definition in this scope"
+        statementStart stub
+    actions
+]
+
 diagnosticActions: function [uri version source params issues packageInstallQuickFix][
     context: params\context
     if key? context "only" [
@@ -9,7 +95,7 @@ diagnosticActions: function [uri version source params issues packageInstallQuic
     actions: []
     loop context\diagnostics 'diagnostic [
         if not? key? diagnostic "code" [continue]
-        if not? in? diagnostic\code ["possible-typo" "missing-package"] [continue]
+        if not? in? diagnostic\code ["possible-typo" "missing-package" "unresolved-call"] [continue]
         if and? diagnostic\code = "missing-package" not? packageInstallQuickFix [continue]
         if key? diagnostic "data" [
             if diagnostic\data\version <> version [continue]
@@ -22,6 +108,10 @@ diagnosticActions: function [uri version source params issues packageInstallQuic
             if issue\code <> diagnostic\code [continue]
             if or? issue\start <> start issue\end <> end [continue]
             if issue\message <> diagnostic\message [continue]
+            if issue\code = "unresolved-call" [
+                actions: append actions unresolvedCallActions uri version source issue diagnostic
+                break
+            ]
             switch issue\code = "possible-typo" [
                 title: join @["Replace `" issue\name "` with `" issue\replacement "`"]
                 edit: #[range: diagnostic\range newText: issue\replacement]

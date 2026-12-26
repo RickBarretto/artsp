@@ -46,11 +46,28 @@ callHeadWithArgument?: function [source tokens index finish][
     not? empty? match (slice source previousEnd (currentStart - 1)) {/[\r\n]/}
 ]
 
+unresolvedCallSuppressions: function [source tokens][
+    suppressions: []
+    loop tokens 'entry [
+        if empty? match (first entry) {/^;[ \t]*artsp:[ \t]*ignore[ \t]+unresolved-call[ \t]*(?:;.*)?$/} [continue]
+        comment: first last entry
+        start: comment
+        while [start > 0][
+            if in? (get source (start - 1)) ['\r' '\n'] [break]
+            dec 'start
+        ]
+        append 'suppressions #[start: start end: comment]
+    ]
+    suppressions
+]
+
 ; Syntax checks work from tokens so quoted data and comments are opaque.
 sourceDiagnostics: function [source catalog model][
     issues: []
     if (size source) > 65536 [return issues]
     tokens: definitionTokens source
+    suppressions: unresolvedCallSuppressions source tokens
+    suppressionIndex: 0
     bound: #[]
     loop model\occurrences 'entry [
         set bound (to :string entry\start) true
@@ -91,8 +108,19 @@ sourceDiagnostics: function [source catalog model][
 
         if and? key? unresolved (to :string start) not? key? catalog token [
             if and? not? key? declaredNames token callHeadWithArgument? source tokens index finish [
-                append 'issues #[start: start end: finish severity: 1 code: "unresolved-call"
-                                 name: token message: append "Unresolved call: " token]
+                ignored: false
+                while [suppressionIndex < size suppressions][
+                    suppression: get suppressions suppressionIndex
+                    if start < suppression\end [
+                        ignored: start >= suppression\start
+                        break
+                    ]
+                    inc 'suppressionIndex
+                ]
+                if not? ignored [
+                    append 'issues #[start: start end: finish severity: 1 code: "unresolved-call"
+                                     name: token message: append "Unresolved call: " token]
+                ]
             ]
         ]
 
