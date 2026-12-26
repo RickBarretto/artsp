@@ -111,6 +111,7 @@ importedDeclarationDetails: function [source declaration parsed][
     ends: parsed\ends
     name: declaration\name
     label: new name
+    parameters: []
     anchor: declaration\start
     bodyComments: []
     inferred: null
@@ -127,6 +128,12 @@ importedDeclarationDetails: function [source declaration parsed][
             shape: functionShape syntax ends (index + 1)
             if dictionary? shape [
                 label: declaredFunctionLabel syntax shape name
+                parameterIndex: shape\parametersStart + 1
+                while [parameterIndex < shape\parametersEnd][
+                    parameter: first get syntax parameterIndex
+                    if isDefinitionName parameter [append 'parameters parameter]
+                    inc 'parameterIndex
+                ]
                 bodyOpening: last last get syntax shape\bodyStart
                 bodyComments: bodyDocumentationComments tokens (bodyOpening + 1)
                 inferred: simpleFunctionReturn syntax ends shape
@@ -142,7 +149,7 @@ importedDeclarationDetails: function [source declaration parsed][
     options: switch empty? body\options [leading\options][body\options]
     examples: switch empty? body\examples [leading\examples][body\examples]
     if and? empty? types string? inferred [types: @[inferred]]
-    #[label: label returns: types description: description options: options examples: examples]
+    #[label: label parameters: parameters returns: types description: description options: options examples: examples]
 ]
 
 indexedImportedDetails: function [index imported][
