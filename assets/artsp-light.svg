@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">ArtSP — Light icon</title>
+<desc id="desc">Angular scorpion with red code braces and MASP museum architecture as its body.</desc>
+<defs>
+  <linearGradient id="tile" x1="0" y1="0" x2=".8" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#FFFCF3"/><stop offset="1" stop-color="#F7ECDC"/></linearGradient>
+  <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#EA3035"/><stop offset="1" stop-color="#DB1720"/></linearGradient>
+  <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4C4E50"/><stop offset="1" stop-color="#29292B"/></linearGradient>
+  <g id="brace"><path d="M225 36H245L241 46H229L224 52V61L217 69 224 77V86L229 92H241L245 102H225L212 90V78L202 69 212 60V48Z" fill="#DB1720"/></g>
+  <g id="legs" fill="#191919">
+    <path d="M194 218 155 192 108 216 68 268 119 235 154 215 180 236Z"/>
+    <path d="M190 249 147 232 100 260 62 316 113 281 148 254 178 272Z"/>
+    <path d="M188 284 144 270 98 303 64 353 110 325 145 292 177 304Z"/>
+  </g>
+  <g id="claw">
+    <path d="M165 341 106 360 80 383V417L139 467 156 477 124 416 151 392 176 410 192 368Z" fill="#DB1720"/>
+    <path d="M165 341 106 360 80 383 105 392 167 366 192 368Z" fill="#EA3035"/>
+    <path d="M105 392 80 383V417L156 477 124 416Z" fill="#A9151B"/>
+    <path d="M167 366 192 368 176 410 151 392Z" fill="#A9151B"/>
+    <path d="M105 392 167 366 151 392 124 416Z" fill="url(#red)"/>
+  </g>
+  <g id="pillar">
+    <path d="M158 224 176 211 199 218 183 233Z" fill="#EA3035"/>
+    <path d="M158 224 183 233V375L158 358Z" fill="url(#red)"/>
+    <path d="M183 233 199 218V359L183 375Z" fill="#A9151B"/>
+  </g>
+</defs>
+
+<!-- Segmented tail and Arturo code braces -->
+<use xlink:href="#brace"/>
+<use xlink:href="#brace" transform="translate(512 0) scale(-1 1)"/>
+<g fill="#191919">
+  <path d="M195 85 205 91 201 117 179 131 176 108Z"/>
+  <path d="M178 137 201 122 228 143 206 157Z"/>
+  <path d="M213 161 233 148 258 162 269 178 225 178Z"/>
+  <path d="M226 185 271 185 286 202H211Z"/>
+  <path d="M208 209 289 209 303 229H195Z"/>
+  <path d="M195 236 304 236 313 249H186Z"/>
+</g>
+<!-- Angular scorpion legs -->
+<use xlink:href="#legs"/>
+<use xlink:href="#legs" transform="translate(512 0) scale(-1 1)"/>
+<!-- Suspended MASP gallery: roof slab, glass facade, structural soffit -->
+<path d="M180 240 191 231H321L332 240V330H180Z" fill="#191919"/>
+<path d="M190 240H322L313 247H199Z" fill="#080808"/>
+<path d="M190 250H322V306H190Z" fill="#29292B"/>
+<g fill="url(#glass)">
+  <rect x="194" y="255" width="15" height="46" rx=".7"/><rect x="212" y="255" width="15" height="46" rx=".7"/><rect x="230" y="255" width="15" height="46" rx=".7"/><rect x="248" y="255" width="15" height="46" rx=".7"/><rect x="266" y="255" width="15" height="46" rx=".7"/><rect x="284" y="255" width="15" height="46" rx=".7"/><rect x="302" y="255" width="15" height="46" rx=".7"/>
+</g>
+<path d="M184 307H328V319H184Z" fill="#191919"/>
+<path d="M184 319H328L315 331H197Z" fill="#080808"/>
+<!-- MASP red portal uprights with subtle depth -->
+<use xlink:href="#pillar"/>
+<use xlink:href="#pillar" transform="translate(512 0) scale(-1 1)"/>
+<!-- Faceted red claws -->
+<use xlink:href="#claw"/>
+<use xlink:href="#claw" transform="translate(512 0) scale(-1 1)"/>
+</svg>
