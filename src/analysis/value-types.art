@@ -43,28 +43,38 @@ inferredBlockKind?: function [kind][
     and? string? kind [or? kind = ":block" prefix? kind "["]
 ]
 
-literalBlockKind: function [state start finish depth][
-    if or? start >= finish depth > 32 [return ":block"]
+literalBlockType: function [state start finish depth][
+    result: #[kind: ":block"]
+    if depth > 32 [return result]
     tokens: state\tokens
     element: null
+    homogeneous: true
+    elements: []
     cursor: start
     while [cursor < finish][
         word: first get tokens cursor
+        ; The source lexer groups a signed number, but Arturo stores its minus as a symbol here.
+        if prefix? word "-" [return result]
         kind: valueLiteralKind word
         if word = "[" [
             ending: nextBlockEnd state\ends cursor finish
-            if ending >= finish [return ":block"]
-            kind: literalBlockKind state (cursor + 1) ending (depth + 1)
+            if ending >= finish [return result]
+            inner: literalBlockType state (cursor + 1) ending (depth + 1)
+            kind: inner\kind
             cursor: ending
         ]
         ; Bare words inside a literal block are stored as words, not evaluated.
         if and? null? kind isDefinitionName word [kind: ":word"]
-        if null? kind [return ":block"]
-        if and? string? element element <> kind [return ":block"]
+        if null? kind [return result]
+        if and? string? element element <> kind [homogeneous: false]
         element: kind
+        append 'elements kind
         inc 'cursor
     ]
-    join @["[" element "]"]
+    set result "count" size elements
+    set result "elements" elements
+    if and? homogeneous not? empty? elements [set result "kind" join @["[" element "]"]]
+    result
 ]
 
 valueAtom: function [state index depth][
@@ -79,20 +89,33 @@ valueAtom: function [state index depth][
         if word = "(" [
             inner: valueExpression state (index + 1) (depth + 1)
             if not? and? dictionary? inner [inner\next = endIndex] [return null]
-            kind: inner\kind
+            set inner "next" (endIndex + 1)
+            return inner
         ]
-        if word = "[" [kind: literalBlockKind state (index + 1) endIndex (depth + 1)]
+        if word = "[" [
+            blockType: literalBlockType state (index + 1) endIndex (depth + 1)
+            set blockType "next" (endIndex + 1)
+            return blockType
+        ]
         if word = "@[" [kind: null]
         return #[next: (endIndex + 1) kind: kind]
     ]
     kind: valueLiteralKind word
-    if string? kind [return #[next: (index + 1) kind: kind]]
+    if string? kind [
+        value: #[next: (index + 1) kind: kind]
+        if and? kind = ":integer" not? empty? match word {/^[0-9]{1,9}$/} [
+            set value "integer" to :integer word
+        ]
+        return value
+    ]
     offset: to :string first last token
     if key? state\bindings offset [
         binding: to :string get state\bindings offset
         if key? state\model\functions binding [return null]
         kind: switch key? state\known binding [get state\known binding][null]
-        return #[next: (index + 1) kind: kind]
+        value: switch key? state\facts binding [new get state\facts binding][#[kind: kind]]
+        set value "next" (index + 1)
+        return value
     ]
     if key? state\catalog word [
         metadata: get state\catalog word
@@ -103,22 +126,42 @@ valueAtom: function [state index depth][
     null
 ]
 
+indexedElementKind: function [collection index][
+    if not? key? collection "count" [return null]
+    if or? index < 0 index >= collection\count [return null]
+    if key? collection "elements" [return get collection\elements index]
+    if not? prefix? collection\kind "[" [return null]
+    slice collection\kind 1 ((size collection\kind) - 2)
+]
+
 valueCall: function [state index callable input depth][
-    kinds: []
-    if dictionary? input [append 'kinds input\kind]
-    remaining: callable\arity - size kinds
+    arguments: []
+    if dictionary? input [append 'arguments input]
+    remaining: callable\arity - size arguments
     if remaining < 0 [return null]
     cursor: index + 1
     if remaining > 0 [
         loop 1..remaining 'argument [
             value: valueAtom state cursor depth
             if null? value [return null]
-            append 'kinds value\kind
+            append 'arguments value
             cursor: value\next
         ]
     ]
 
-    #[next: cursor kind: valueCallKind callable kinds]
+    kinds: map arguments 'value [value\kind]
+    kind: valueCallKind callable kinds
+    if callable\name = "first" [
+        collection: first arguments
+        kind: switch and? key? collection "count" [collection\count = 0] [
+            ":null"
+        ][indexedElementKind collection 0]
+    ]
+    if callable\name = "get" [
+        offset: last arguments
+        if key? offset "integer" [kind: indexedElementKind (first arguments) offset\integer]
+    ]
+    #[next: cursor kind: kind]
 ]
 
 valueCallKind: function [callable kinds][
@@ -156,7 +199,13 @@ valuePipelineStage: function [state index callable input depth][
                     if string? returned [kind: join @["[" returned "]"]]
                 ]
             ]
-            return #[next: (functionIndex + 1) kind: kind]
+            stage: #[next: (functionIndex + 1) kind: kind]
+            if key? input "count" [
+                if or? input\count = 0 (and? callable\name = "map" in? callback\name ["inc" "dec" "upper" "lower"]) [
+                    set stage "count" input\count
+                ]
+            ]
+            return stage
         ]
     ]
     valueCall state index callable input depth
@@ -204,6 +253,8 @@ indexedValueTypes: function [entry catalog][
     bindings: #[]
     repeated: #[]
     known: #[]
+    facts: #[]
+    referencedAsLiteral: #[]
     types: #[]
     returns: #[]
     stages: #[]
@@ -218,7 +269,14 @@ indexedValueTypes: function [entry catalog][
     ]
     sites: #[]
     loop model\assignments 'assignment [set sites (to :string assignment\start) assignment]
-    state: #[tokens: tokens ends: ends bindings: bindings model: model catalog: catalog known: known returns: returns stages: stages]
+    state: #[tokens: tokens ends: ends bindings: bindings model: model catalog: catalog known: known facts: facts returns: returns stages: stages]
+    loop tokens 'token [
+        word: first token
+        if prefix? word "'" [
+            target: slice word 1 ((size word) - 1)
+            if isDefinitionName target [set referencedAsLiteral target true]
+        ]
+    ]
     index: neg 1
     loop tokens 'token [
         inc 'index
@@ -234,7 +292,10 @@ indexedValueTypes: function [entry catalog][
         if not? and? dictionary? value [string? value\kind] [continue]
         afterLabel: 1 + last last token
         set types offset #[kind: value\kind afterLabel: afterLabel]
-        if not? key? repeated offset [set known offset value\kind]
+        if and? not? key? repeated offset not? key? referencedAsLiteral assignment\name [
+            set known offset value\kind
+            set facts offset value
+        ]
     ]
     result: #[declarations: types known: known stages: stages]
     set entry "valueTypes" result

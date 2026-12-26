@@ -79,5 +79,50 @@ def main():
     print("ArtSP inferred value type hints and hover tests passed")
 
 
+def collection_elements():
+    with tempfile.TemporaryDirectory(prefix="artsp-element-types.") as temporary:
+        workspace = Path(temporary)
+        uri = (workspace / "elements.art").as_uri()
+        lines = [
+            "items: [1 2 3]",
+            "head: items | first",
+            "second: items | get 1",
+            'mixed: ["text" 3]',
+            "mixedHead: first mixed",
+            "mixedLast: get mixed 1",
+            "emptyHead: first []",
+            "outside: items | get 9",
+            "maybe: items | filter => odd? | first",
+            "mappedHead: items | map => inc | first",
+            "negative: [1 -2]",
+            "unsafeIndex: get negative 1",
+            'mutableItems: [1 2]',
+            'append \'mutableItems "text"',
+            "unknownHead: mutableItems | first",
+        ]
+        source = "\n".join(lines)
+        end = {"line": len(lines) - 1, "character": len(lines[-1])}
+        results = exchange(workspace, [
+            opened(uri, source),
+            {"id": 1, "method": "textDocument/inlayHint", "params": {"textDocument": {"uri": uri},
+                "range": {"start": {"line": 0, "character": 0}, "end": end}}},
+            {"id": 2, "method": "textDocument/hover", "params": {"textDocument": {"uri": uri},
+                "position": {"line": 5, "character": 2}}},
+        ], rootUri=workspace.as_uri())
+        hints = {(item["position"]["line"], item["position"]["character"]): item["label"] for item in results[1]}
+        for line, kind in [(1, ":integer"), (2, ":integer"), (4, ":string"),
+                           (5, ":integer"), (6, ":null"), (9, ":integer"), (10, ":block")]:
+            colon = lines[line].index(":") + 1
+            assert hints[line, colon] == kind, hints
+        for line in (7, 8, 11, 14):
+            assert (line, lines[line].index(":") + 1) not in hints, hints
+        assert hints[1, len(lines[1])] == ":integer"
+        assert hints[2, len(lines[2])] == ":integer"
+        assert hints[8, lines[8].index(" | first")] == "[:integer]"
+        assert "mixedLast :integer" in results[2]["contents"]["value"]
+    print("ArtSP collection element inference tests passed")
+
+
 if __name__ == "__main__":
     main()
+    collection_elements()
