@@ -1,0 +1,50 @@
+name: Server tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install Arturo 0.11.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runtime_dir="$RUNNER_TEMP/arturo"
+          mkdir -p "$runtime_dir/download" "$runtime_dir/bin"
+          cd "$runtime_dir/download"
+          gh release download v0.11.1 --repo arturo-lang/arturo \
+            --pattern '*-linux-amd64.zip' --pattern SHA256SUMS
+          shopt -s nullglob
+          archives=( *-linux-amd64.zip )
+          if [[ ${#archives[@]} -ne 1 ]]; then
+            echo "Expected exactly one Linux AMD64 Arturo archive." >&2
+            exit 1
+          fi
+          archive="${archives[0]}"
+          awk -v file="$archive" '$2 == file' SHA256SUMS | sha256sum --check
+          python3 -m zipfile -e "$archive" "$runtime_dir/bin"
+          chmod +x "$runtime_dir/bin/arturo"
+          "$runtime_dir/bin/arturo" --version | tee "$runtime_dir/version"
+          grep -Eq '^arturo 0\.11\.1([[:space:]]|$)' "$runtime_dir/version"
+          echo "$runtime_dir/bin" >> "$GITHUB_PATH"
+
+      - name: Run server suites
+        run: |
+          for suite in tests/*.py; do
+            python3 "$suite"
+          done
