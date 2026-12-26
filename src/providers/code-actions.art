@@ -122,7 +122,7 @@ installPackageAction: function [issue diagnostic packageVersion pinTarget][
     #[title: title kind: "quickfix" diagnostics: @[diagnostic] command: command]
 ]
 
-diagnosticActions: function [uri version source params issues packageInstallQuickFix packageLatestQuickFix][
+diagnosticActions: function [uri version source params issues workspace packageRoot][
     context: params\context
     if key? context "only" [
         if not? in? "quickfix" context\only [return []]
@@ -150,7 +150,7 @@ diagnosticActions: function [uri version source params issues packageInstallQuic
                 set action "isPreferred" true
                 append 'actions action
             ]
-            if and? issue\code = "missing-package" packageInstallQuickFix [
+            if and? issue\code = "missing-package" workspace\packageInstallQuickFix [
                 append 'actions installPackageAction issue diagnostic issue\version null
             ]
             if issue\code = "unpinned-package" [
@@ -158,7 +158,7 @@ diagnosticActions: function [uri version source params issues packageInstallQuic
                 append 'actions diagnosticEdit uri version source diagnostic title
                     issue\modifierStart issue\modifierStart (append ".version:" issue\latestInstalled)
             ]
-            if and? packageLatestQuickFix in? issue\code ["missing-package" "unpinned-package"] [
+            if and? workspace\packageLatestQuickFix in? issue\code ["missing-package" "unpinned-package"] [
                 pinTarget: #[uri: uri version: version position: diagnostic\range\start]
                 append 'actions installPackageAction issue diagnostic null pinTarget
             ]
@@ -169,6 +169,8 @@ diagnosticActions: function [uri version source params issues packageInstallQuic
             ignore: ignoreDiagnosticAction uri version source issue diagnostic
             if dictionary? ignore [append 'actions ignore]
             if issue\code = "unresolved-call" [
+                importAction: autoImportAction uri version source issue diagnostic workspace packageRoot
+                if dictionary? importAction [append 'actions importAction]
                 actions: append actions unresolvedCallActions uri version source issue diagnostic
             ]
             break
