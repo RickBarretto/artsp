@@ -25,6 +25,7 @@ import ./{providers/documentation-links.art}!
 import ./{providers/package-hover.art}!
 import ./{providers/imported-hover.art}!
 import ./{providers/completion.art}!
+import ./{providers/auto-import-completion.art}!
 
 catalog: buildBuiltinIndex builtinNames
 infixAliases: buildInfixAliases catalog
@@ -465,7 +466,7 @@ dispatch: function [message][
             if key? documents uri [
                 source: get documents uri
                 result: diagnosticActions uri (get versions uri) source params
-                          (diagnosticIssues uri source) workspace\packageInstallQuickFix workspace\packageLatestQuickFix
+                          (diagnosticIssues uri source) workspace packageRoot
                 entry: indexedSource workspace\index uri source
                 aliases: aliasActions uri (get versions uri) source params entry\model catalog hoverAliases
                 result: append result aliases

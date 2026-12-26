@@ -229,5 +229,15 @@ sourceCompletion: function [source uri cursor catalog workspace packageRoot][
         if (size items) >= limit [return #[isIncomplete: true items: items]]
     ]
     if not? lookup\complete [return #[isIncomplete: true items: items]]
+    if (size filter) < 2 [
+        path: localFilePath uri
+        if and? string? path [inWorkspace? workspace\roots path] [
+            return #[isIncomplete: true items: items]
+        ]
+        return items
+    ]
+    imports: autoImportCompletion source uri cursor filter model lookup seen parameters workspace (limit - size items)
+    items: append items imports
+    if (size items) >= limit [return #[isIncomplete: true items: items]]
     items
 ]

@@ -28,7 +28,7 @@ incompleteWorkspaceScan: function [snapshot reason][
     snapshot
 ]
 
-workspaceSourceSnapshot: function [roots documents strict][
+sourceSnapshot: function [roots documents strict recursive][
     files: #[]
     snapshot: #[files: files complete: true]
     if empty? roots [return snapshot]
@@ -40,6 +40,10 @@ workspaceSourceSnapshot: function [roots documents strict][
         path: localFilePath uri
         if null? path [continue]
         if not? and? suffix? path ".art" inWorkspace? roots path [continue]
+        if not? recursive [
+            directory: normalize first match path {/^.*\//}
+            if not? in? directory roots [continue]
+        ]
         if or? symlink? path [and? exists? path [not? localRegularFile? path]] [continue]
         if key? files path [continue]
         if (size files) >= fileLimit [
@@ -75,7 +79,7 @@ workspaceSourceSnapshot: function [roots documents strict][
             inc 'checked
             path: join @[switch directory = "/" [directory][append directory "/"] name]
             if or? key? files path symlink? path [continue]
-            if localDirectory? path [
+            if and? recursive [localDirectory? path] [
                 append 'pending path
                 continue
             ]
@@ -102,6 +106,10 @@ workspaceSourceSnapshot: function [roots documents strict][
         return incompleteWorkspaceScan snapshot join @["Workspace scan reached the directory limit (" directoryLimit ")."]
     ]
     snapshot
+]
+
+workspaceSourceSnapshot: function [roots documents strict][
+    sourceSnapshot roots documents strict true
 ]
 
 workspaceSourceFiles: function [roots documents][

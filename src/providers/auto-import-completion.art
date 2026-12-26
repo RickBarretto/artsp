@@ -1,0 +1,121 @@
+autoImportPosition: function [source cursor][
+    position: 0
+    if prefix? source "#!" [
+        line: diagnosticLineBounds source 0 0
+        position: line\end
+    ]
+    specs: append (literalLocalImports source cursor) (packageImports source cursor)
+    loop specs 'spec [
+        line: diagnosticLineBounds source spec\keyword spec\end
+        if line\end >= cursor [continue]
+        if not? empty? strip sourceGap source line\start spec\keyword [continue]
+        if not? empty? match (sourceGap source spec\keyword spec\end) {/[\r\n]/} [continue]
+        suffix: sourceGap source spec\end line\end
+        if empty? match suffix {/^[ \t]*!?[ \t]*(?:;.*)?$/} [continue]
+        if line\end > position [position: line\end]
+    ]
+    if position > 0 [
+        if and? position < size source [(get source position) = '\r'] [inc 'position]
+        if and? position < size source [(get source position) = '\n'] [inc 'position]
+    ]
+    position
+]
+
+collectAutoImportCandidates: function [snapshot path prefix exact lookup seen parameters importedPaths workspace][
+    candidates: #[]
+    ; Without the full scan we cannot tell whether another file at this priority defines the name.
+    if not? snapshot\complete [return candidates]
+    loop keys snapshot\files 'filePath [
+        if filePath = path [continue]
+        file: get snapshot\files filePath
+        if not? in? prefix file\source [continue]
+        entry: indexedSource workspace\index file\uri file\source
+        loop entry\model\declarations 'declaration [
+            if or? declaration\kind <> 12 not? null? declaration\parent [continue]
+            name: declaration\name
+            if not? switch exact [name = prefix][prefix? name prefix] [continue]
+            if or? key? seen name or? key? lookup\symbols name key? parameters name [continue]
+            if or? key? candidates name in? filePath importedPaths [
+                set candidates name false
+                continue
+            ]
+            symbol: #[uri: file\uri source: file\source declaration: declaration]
+            set candidates name symbol
+        ]
+    ]
+    candidates
+]
+
+autoImportCandidates: function [source uri prefix exact lookup seen parameters workspace][
+    path: localFilePath uri
+    if null? path [return #[]]
+    roots: select workspace\roots 'root [containsPath root path]
+    if empty? roots [return #[]]
+    importedPaths: localImportTargets source path (size source) roots
+    directory: normalize first match path {/^.*\//}
+    nearby: sourceSnapshot @[directory] workspace\documents false false
+    if not? nearby\complete [return #[]]
+    candidates: collectAutoImportCandidates nearby path prefix exact lookup seen parameters importedPaths workspace
+    if not? empty? candidates [return candidates]
+
+    snapshot: workspaceSourceSnapshot roots workspace\documents false
+    collectAutoImportCandidates snapshot path prefix exact lookup seen parameters importedPaths workspace
+]
+
+autoImportEdit: function [source uri start symbol][
+    insertion: autoImportPosition source start
+    if insertion > start [return null]
+    module: relativeCompletionModule uri symbol\uri
+    if not? string? module [return null]
+    if empty? match module {/^(?:\.\/|\.\.\/)[A-Za-z0-9_ .\/-]+\z/} [return null]
+    lineBreaks: match source {/\r\n|\r|\n/}
+    newline: switch empty? lineBreaks ["\n"][first lineBreaks]
+    #[module: module start: insertion text: join @["import {" module ".art}!" newline]]
+]
+
+autoImportAction: function [uri version source issue diagnostic workspace packageRoot][
+    lookup: visibleImportedSymbols source uri issue\start #[prefix: issue\name exact: true] workspace packageRoot
+    if or? not? lookup\complete key? lookup\symbols issue\name [return null]
+    candidates: autoImportCandidates source uri issue\name true lookup #[] #[] workspace
+    if not? key? candidates issue\name [return null]
+    symbol: get candidates issue\name
+    if not? dictionary? symbol [return null]
+    edit: autoImportEdit source uri issue\start symbol
+    if null? edit [return null]
+    title: join @["Import " issue\name " from " edit\module ".art"]
+    action: diagnosticEdit uri version source diagnostic title edit\start edit\start edit\text
+    set action "isPreferred" true
+    action
+]
+
+autoImportCompletion: function [source uri cursor prefix model lookup seen parameters workspace limit][
+    items: []
+    if or? (size prefix) < 2 not? lookup\complete [return items]
+    start: cursor - size prefix
+    target: occurrenceAt model\unresolved start
+    if not? and? dictionary? target [target\start = start] [return items]
+    excluded: new seen
+    loop model\occurrences 'occurrence [
+        if prefix? occurrence\name prefix [set excluded occurrence\name true]
+    ]
+    candidates: autoImportCandidates source uri prefix false lookup excluded parameters workspace
+    loop values candidates 'symbol [
+        if not? dictionary? symbol [continue]
+        edit: autoImportEdit source uri start symbol
+        if null? edit [continue]
+        item: importedCompletionItem symbol uri workspace
+        set item "sortText" append "3" item\label
+        set item "detail" join @[item\detail " · Add import"]
+        position: documentPosition source edit\start
+        switch edit\start = start [
+            ; Additional edits cannot share the beginning of the main edit.
+            replacement: occurrenceRange source target
+            set item "textEdit" #[range: replacement newText: append edit\text item\label]
+        ][
+            set item "additionalTextEdits" @[#[range: #[start: position end: position] newText: edit\text]]
+        ]
+        append 'items item
+        if (size items) >= limit [break]
+    ]
+    items
+]
