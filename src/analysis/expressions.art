@@ -114,12 +114,12 @@ expressionEnd: function [tokens ends index][
     count
 ]
 
-markFlowBlocks: function [tokens ends executable start roles][
+markFlowBlocks: function [tokens ends executable start roles marker][
     index: afterAttributes tokens ends start
     loop roles 'evaluated [
         if index >= size tokens [break]
         if and? evaluated = 1 "[" = first get tokens index [
-            set executable (to :string index) true
+            set executable (to :string index) marker
         ]
         index: expressionEnd tokens ends index
     ]

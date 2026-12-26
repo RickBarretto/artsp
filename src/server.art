@@ -67,7 +67,8 @@ reportUnresolvedCall?: function [uri source issue packageIssues][
 
 diagnosticIssues: function [uri source][
     entry: indexedSource workspace\index uri source
-    issues: sourceDiagnostics source catalog entry\model
+    importedCalls: importedSignatureCalls source uri (size source) catalog entry\model workspace packageRoot true
+    issues: sourceDiagnostics source catalog entry\model importedCalls
     packageIssues: missingPackageIssues source uri workspace\roots workspace\documents packageRoot
     append (select issues 'issue [
         switch issue\code = "unresolved-call" [reportUnresolvedCall? uri source issue packageIssues][true]

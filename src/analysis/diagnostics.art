@@ -62,7 +62,7 @@ unresolvedCallSuppressions: function [source tokens][
 ]
 
 ; Syntax checks work from tokens so quoted data and comments are opaque.
-sourceDiagnostics: function [source catalog model][
+sourceDiagnostics: function [source catalog model importedCalls][
     issues: []
     if (size source) > 65536 [return issues]
     tokens: definitionTokens source
@@ -179,6 +179,6 @@ sourceDiagnostics: function [source catalog model][
         append 'issues #[start: opener\start end: opener\end severity: 1 code: "unclosed-delimiter"
                          message: append "Unclosed delimiter. Expected " opener\closer]
     ]
-    scan: scanSourceCalls source catalog model #[]
+    scan: scanSourceCalls source catalog model importedCalls
     append issues scan\issues
 ]
