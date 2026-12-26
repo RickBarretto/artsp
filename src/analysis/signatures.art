@@ -232,6 +232,10 @@ scanSourceCalls: function [before catalog model importedCalls][
     #[active: active issues: issues]
 ]
 
+signatureParameterLabel: function [name][
+    switch and? prefix? name "_" (size name) > 1 [slice name 1 ((size name) - 1)][name]
+]
+
 sourceSignature: function [source uri cursor catalog workspace packageRoot][
     if cursor > 65536 [return null]
     before: take source cursor
@@ -260,8 +264,14 @@ sourceSignature: function [source uri cursor catalog workspace packageRoot][
     label: switch string? active\label [active\label][
         join.with: " " append @[active\name] active\parameters
     ]
-    parameters: []
-    loop active\parameters 'name [append 'parameters #[label: name]]
-    signature: #[label: label parameters: parameters]
+    words: split.by: " " label
+    index: 1
+    while [index < size words][
+        word: get words index
+        if in? word active\parameters [set words index signatureParameterLabel word]
+        inc 'index
+    ]
+    parameters: map active\parameters 'name [#[label: signatureParameterLabel name]]
+    signature: #[label: join.with: " " words parameters: parameters]
     #[signatures: @[signature] activeSignature: 0 activeParameter: active\next]
 ]
