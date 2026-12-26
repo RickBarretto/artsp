@@ -1,0 +1,60 @@
+import.version:4.0.1 {unitt}!
+import ./{../src/analysis/source.art}!
+import ./{../src/analysis/expressions.art}!
+import ./{../src/analysis/definitions.art}!
+
+describe "Executable block scope recovery" [
+    it "restores the outer binding after an unfinished nested call" [
+        source: {value: 1
+if true [
+    loop 1..2 'item [
+        inspectValue: function [value][
+            print value
+            print (
+        ]
+        print value
+    ]
+]
+later: value
+}
+        model: sourceIndex source
+        occurrences: select model\occurrences 'entry [entry\name = "value"]
+        expects -> (size occurrences) = 5
+        bindings: map occurrences 'entry [entry\binding]
+        inner: get bindings 1
+        expects -> bindings = @[0 inner inner 0 0]
+        expects -> in? "later" map model\declarations 'entry [entry\name]
+    ]
+
+    it "ignores a stray parenthesis without losing the surrounding block" [
+        source: {inspectValue: function [value][
+    if true [
+        print )
+        print value
+    ]
+]
+value: 1
+print value
+}
+        model: sourceIndex source
+        occurrences: select model\occurrences 'entry [entry\name = "value"]
+        expects -> (size occurrences) = 4
+        bindings: map occurrences 'entry [entry\binding]
+        inner: first bindings
+        outer: get bindings 2
+        expects -> inner <> outer
+        expects -> bindings = @[inner inner outer outer]
+    ]
+
+    it "keeps malformed literal block contents outside the enclosing scope" [
+        source: {data: [
+    print )
+    hidden: 1
+]
+shown: 2
+print shown}
+        model: sourceIndex source
+        names: map model\declarations 'entry [entry\name]
+        expects -> names = ["data" "shown"]
+    ]
+]

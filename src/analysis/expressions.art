@@ -2,19 +2,35 @@
 blockEnds: function [tokens][
     openings: []
     ends: #[]
-    index: 0
+    brackets: 0
+    index: neg 1
     loop tokens 'token [
+        inc 'index
         text: first token
-        if or? blockStart? text text = "(" [
-            closer: switch text = "(" [")"]["]"]
-            append 'openings #[index: index closer: closer]
+        if blockStart? text [
+            append 'openings #[index: index closer: "]"]
+            inc 'brackets
+            continue
         ]
-        if and? in? text ["]" ")"] not? empty? openings [
+        if text = "(" [
+            append 'openings #[index: index closer: ")"]
+            continue
+        ]
+        if empty? openings [continue]
+        if and? text = "]" brackets > 0 [
+            ; A block closer can recover past an unfinished parenthesis.
             opening: last openings
-            if text = opening\closer [set ends (to :string opening\index) index]
+            while [opening\closer = ")"][
+                openings: take openings ((size openings) - 1)
+                opening: last openings
+            ]
+            dec 'brackets
+        ]
+        opening: last openings
+        if text = opening\closer [
+            set ends (to :string opening\index) index
             openings: take openings ((size openings) - 1)
         ]
-        inc 'index
     ]
     ends
 ]
