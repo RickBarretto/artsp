@@ -105,14 +105,19 @@ collectImportedDeclarations: function [matches declarations file query shadowed]
         name: declaration\name
         if key? shadowed name [continue]
         if not? switch query\exact [name = query\prefix][prefix? name query\prefix] [continue]
-        if key? matches name [
-            set matches name false
-            continue
-        ]
         symbol: #[uri: file\uri source: file\source declaration: declaration]
         if key? file "version" [
             set symbol "version" file\version
             set symbol "module" file\module
+        ]
+        if key? query "locations" [
+            locations: query\locations
+            candidates: switch key? locations name [get locations name][[]]
+            set locations name append candidates @[symbol]
+        ]
+        if key? matches name [
+            set matches name false
+            continue
         ]
         set matches name symbol
     ]

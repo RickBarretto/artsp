@@ -228,7 +228,8 @@ missingPackageIssues: function [source uri roots documents packageRoot][
     issues: []
     if null? packageRoot [return issues]
     loop (workspacePackageImports source uri (size source) roots documents) 'spec [
-        installed: installedPackageVersion (packageCacheDirectory packageRoot spec\name) spec
+        directory: packageCacheDirectory packageRoot spec\name
+        installed: installedPackageVersion directory spec
         if not? null? installed [continue]
         packageLabel: spec\name
         install: @["--package" "install" spec\name]
@@ -237,9 +238,20 @@ missingPackageIssues: function [source uri roots documents packageRoot][
             packageLabel: join @[packageLabel requirement spec\version]
             append 'install spec\version
         ]
-        message: join @["Arturo package " packageLabel " is not installed. Run `arturo "
-                        join.with: " " install "` to install it."]
-        append 'issues #[code: "missing-package" severity: 4 message: message
+        message: join @["Arturo package " packageLabel " is not installed."]
+        if string? spec\version [
+            available: select (listLocalDirectory directory) 'version [
+                and? packageVersionText? version [installedVersionDirectory? directory version]
+            ]
+            if not? empty? available [
+                listed: join.with: ", " take (sort available) 5
+                if (size available) > 5 [append 'listed ", …"]
+                append 'message join @[" Installed versions: " listed "."]
+            ]
+        ]
+        append 'message join @[" Run `arturo " join.with: " " install "` to install it."]
+        severity: switch string? spec\version [1][4]
+        append 'issues #[code: "missing-package" severity: severity message: message
                           start: spec\start end: spec\end name: spec\name version: spec\version]
     ]
     issues
